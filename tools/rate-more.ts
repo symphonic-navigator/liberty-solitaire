@@ -7,6 +7,9 @@ import { applySteps, type Move, type Table } from '../src/engine/table'
 import { freecell } from '../src/rules/freecell/rules'
 import { easeOf as easeOfFreecell } from '../src/solver/freecell/player'
 import { solve as solveFreecell } from '../src/solver/freecell/solve'
+import { spider, type Houses } from '../src/rules/spider/rules'
+import { easeOf as easeOfSpider } from '../src/solver/spider/player'
+import { solve as solveSpider } from '../src/solver/spider/solve'
 
 const LEVELS = ['easy', 'medium', 'hard'] as const
 const BLOCK = 20
@@ -33,6 +36,16 @@ const GAMES: Record<string, Rated> = {
       return solution.answer === 'yes' ? solution.moves : null
     },
     easeOf: (table, deal) => easeOfFreecell(table, deal),
+  },
+  // Different numbers for one house and for two, so that nobody meets the same cards in both.
+  spider: {
+    modes: [1, 2], perLevel: 1000, deals: 3600, first: (mode) => (mode === 1 ? 1 : 1_000_001),
+    deal: (deal, mode) => spider.deal(deal, { houses: mode as Houses }), steps: spider.steps, isWon: spider.isWon,
+    solve: (table) => {
+      const solution = solveSpider(table, 1_000_000)
+      return solution.answer === 'yes' ? solution.moves : null
+    },
+    easeOf: (table, deal, mode) => easeOfSpider(table, mode as Houses, deal),
   },
 }
 

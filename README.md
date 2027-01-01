@@ -11,8 +11,9 @@ king. Win, and the four towers lift off.
 
 ## State
 
-First playable version: Klondike with draw 1 or draw 3, unlimited undo, auto-resolve, a score across all games, and five
-languages (German, English, French, Spanish, Italian). Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
+Three games: **Klondike** with draw 1 or draw 3, **FreeCell**, and **Spider** with one or two houses. FreeCell and Spider offer a short
+tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
+Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
 
 ## Honest odds
@@ -30,7 +31,21 @@ The game ships with a [list of 18,000 deals](src/app/deals/klondike.json). A sol
 proved that there is none. The level comes from a simulated player who sees only what you see and plays each winnable deal 400
 times: the more often it gets stuck, the harder the deal. "Solvable deals only" leaves the unwinnable ones out, without points.
 
-`pnpm rate` makes the list anew, with the same result every time. It takes about half an hour on four cores.
+In FreeCell and Spider every deal we hand out can be won, and a solver has found the win. That leaves out very little: FreeCell
+deals without a win are extremely rare. In Spider the solver knows the hidden cards, you don't, and deals it couldn't crack are
+missing from the list.
+
+| Level | FreeCell | Spider, one house | Spider, two houses |
+|---|---|---|---|
+| Easy | 1,000 points | 1,000 | 2,000 |
+| Medium | 1,500 | 1,500 | 3,000 |
+| Hard | 2,500 | 2,500 | 5,000 |
+
+There are 9,000 deals for FreeCell and 6,000 for Spider. Their levels come from simulated players too; each level is a third of all
+deals measured.
+
+`pnpm rate` makes Klondike's list anew, `pnpm rate:more freecell` and `pnpm rate:more spider` the others, with the same result every
+time. Klondike takes about half an hour on four cores.
 
 ## Sound
 
@@ -43,9 +58,9 @@ separate volumes in the menu; 0 is off.
 | Does | Mouse, touch | Keyboard | Controller (Xbox names) |
 |---|---|---|---|
 | move a card or a run | drag | arrow keys, Enter | D-pad or left stick, A |
-| send a card to its foundation | double click, double tap | Enter twice | A twice |
+| send a card to its foundation; in Spider, a card or run to the best column | double click, double tap | Enter twice | A twice |
 | put a held card back | | Esc | B |
-| draw | click on the stock | Space | X |
+| draw; in Spider, deal a row | click on the stock | Space | X |
 | hint: the best move by the cards you can see; when a game only looks stuck, the way on | button | H | Y |
 | undo / redo | buttons | Ctrl+Z / Ctrl+Shift+Z | LB / RB |
 | finish the game, when no decision is left | button | F | hold View |
@@ -73,13 +88,16 @@ pnpm e2e          # plays the built game in a browser
 | Folder | Job |
 |---|---|
 | `src/engine` | piles, moves, undo, seeded shuffle; knows no particular game |
-| `src/rules/klondike` | the rules of Klondike and auto-resolve |
-| `src/solver` | finds out whether a deal can be won and whether a game is lost; the simulated player, who also gives the hints |
+| `src/rules` | the rules of each game and its auto-resolve |
+| `src/solver` | for each game: finds out whether a deal can be won and whether a game is lost; the simulated player, and the hints |
 | `src/art/art-deco` | the cards, drawn by code |
-| `src/app` | table, motion, score, languages, the list of deals |
-| `tools` | makes the list of deals |
+| `src/app` | table, motion, score, languages |
+| `src/app/games` | one description per game: where its piles lie, its rules, solver, levels and tutorial |
+| `src/app/deals` | the lists of deals |
+| `tools` | makes the lists of deals |
 
-Another language is one more file in `src/app/languages`.
+Another language is one more file in `src/app/languages`. Another game is a set of rules, a solver, a list of deals and a description in
+`src/app/games`; the table, the cursor, saving and the launch work from that description.
 
 Every push to `master` runs the checks, and when they pass, [the same workflow](.github/workflows/ci.yml) puts that build on
 GitHub Pages. It needs *Settings → Pages → Source: GitHub Actions*, once per repository.

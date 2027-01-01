@@ -188,7 +188,7 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
       data-testid="table"
     >
       {piles.map(([pile, place]) => (
-        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
+        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} turns={pile === 'stock' && !board.stockBy} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
       ))}
       {byId.map(({ pile, card, count }) => (
         <div
@@ -306,6 +306,8 @@ function litPlace(pile: string, cards: readonly Card[], layout: Layout) {
 interface SlotProps {
   pile: string
   name: string
+  /** A stock that can be turned over and used again. */
+  turns: boolean
   lit: boolean
   /** The held card may go here as well. */
   open: boolean
@@ -314,7 +316,7 @@ interface SlotProps {
   place: { x: number; y: number }
 }
 
-function Slot({ pile, name, lit, open, empty, size, place }: SlotProps) {
+function Slot({ pile, name, turns, lit, open, empty, size, place }: SlotProps) {
   const house = isHouse(pile) ? pile : undefined
   const marked = lit || open
   return (
@@ -328,7 +330,7 @@ function Slot({ pile, name, lit, open, empty, size, place }: SlotProps) {
       {(!marked || empty) && (
         <svg viewBox="0 0 200 300" className="size-full" aria-hidden="true">
           {house && <path d={sign(house, 100, 150, 46)} fill="none" stroke={PALETTE[house].tone} strokeWidth="2.5" />}
-          {pile === 'stock' && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}
+          {turns && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}
         </svg>
       )}
     </div>

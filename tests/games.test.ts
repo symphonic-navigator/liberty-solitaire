@@ -107,6 +107,24 @@ describe('several games', () => {
     game.switchTo('klondike')
     expect(totalOf(game.state)).toBe(1000 + 1000 * mode)
   })
+  it('Spider says why it deals no row on an empty column, until the next move', () => {
+    const game = start()
+    game.switchTo('spider')
+    const isBlocked = () => {
+      const { table } = game.state.session
+      return table.stock!.length > 0 && kindOf('spider').stockMove(table, 1) === null
+    }
+    for (const move of winning(kindOf('spider'), 1)) {
+      if (isBlocked()) break
+      game.move(move)
+    }
+    expect(isBlocked()).toBe(true)
+    const { session } = game.state
+    game.draw()
+    expect(game.state).toMatchObject({ blocked: true, session })
+    game.move(game.legalMoves()[0]!)
+    expect(game.state.blocked).toBe(false)
+  })
   it.each(NEW)('$name: hints never lead in circles, and every one can be followed', { timeout: 60_000 }, ({ id }) => {
     const game = start()
     game.switchTo(id)
