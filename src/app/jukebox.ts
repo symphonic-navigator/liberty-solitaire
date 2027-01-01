@@ -1,17 +1,10 @@
-import firstFlight from './music/first-flight.mp3'
-import fourTowers from './music/four-towers.mp3'
-import velvetOrbit from './music/velvet-orbit.mp3'
-
-/** Two songs take turns while you play; the third belongs to the launch. */
-const PLAYING = [firstFlight, velvetOrbit]
-/** Both fade out by themselves from second 111 on, so the next song begins within that fade. */
-const NEXT_AT = 112
+import { fourTowers, inTurns, PLAYING, type Song } from './songs'
 
 /** Seconds into Four Towers: after the countdown everything lifts off. */
 const LIFT_OFF = 72.705
 
 interface Deck {
-  readonly song: string
+  readonly song: Song
   readonly audio: HTMLAudioElement
   level: number
   goal: number
@@ -20,26 +13,33 @@ interface Deck {
 }
 
 const TICK = 50
+/** The next song is loaded this many seconds before its turn. */
+const AHEAD = 40
 
 /** Plays and crossfades. Everything here may fail silently: without music the game is still a game. */
 export class Jukebox {
   private decks: Deck[] = []
   private on = true
   private volume = 0
-  private turn = 0
+  private readonly order: Iterator<Song, never>
+  /** Chosen, and loaded shortly before its turn. */
+  private next: Song
   private started = false
   /** Another window plays. */
   private asleep = false
   private readonly files = new Map<string, Promise<string>>()
 
-  constructor() {
+  /** `chance`: from 0 up to, but never, 1. */
+  constructor(chance: () => number) {
+    this.order = inTurns(PLAYING, chance)
+    this.next = this.order.next().value
     document.addEventListener('visibilitychange', () => this.rest())
     setInterval(() => this.tick(), TICK)
-    void this.file(firstFlight)
+    void this.file(this.next)
   }
 
   /** The whole song in memory, because a launch in the middle of it needs a jump that not every server allows. */
-  private file(song: string): Promise<string> {
+  private file({ file: song }: Song): Promise<string> {
     let file = this.files.get(song)
     if (!file) {
       file = fetch(song).then(async (answer) => {
@@ -57,8 +57,8 @@ export class Jukebox {
     this.resume()
     if (this.started) return
     this.started = true
-    this.play(PLAYING[0]!, { fadeIn: 0.3 })
-    for (const song of [velvetOrbit, fourTowers]) void this.file(song)
+    this.another({ fadeIn: 0.3 })
+    void this.file(fourTowers)
   }
 
   set(on: boolean, volume: number) {
@@ -85,7 +85,7 @@ export class Jukebox {
     }
   }
 
-  private play(song: string, { at = 0, fadeIn = 1, fadeOut = 1 }) {
+  private play(song: Song, { at = 0, fadeIn = 1, fadeOut = 1 }) {
     for (const deck of this.decks) Object.assign(deck, { goal: 0, speed: 1 / fadeOut })
     const audio = new Audio()
     const deck: Deck = { song, audio, level: 0, goal: 1, speed: 1 / fadeIn }
@@ -105,19 +105,25 @@ export class Jukebox {
       const step = (deck.speed * TICK) / 1000
       deck.level = deck.goal > deck.level ? Math.min(deck.goal, deck.level + step) : Math.max(deck.goal, deck.level - step)
       // The ear hears loudness in squares, more or less.
-      deck.audio.volume = (deck.level * this.volume) ** 2
+      deck.audio.volume = (deck.level * this.volume) ** 2 * deck.song.level
       if (deck.level === 0 && deck.goal === 0) deck.audio.pause()
     }
     this.decks = this.decks.filter((deck) => deck.level > 0 || deck.goal > 0)
     const now = this.decks.at(-1)
-    if (this.started && now && now.goal > 0 && (now.audio.ended || (now.song !== fourTowers && now.audio.currentTime > NEXT_AT))) {
-      this.another({ fadeOut: 9 })
-    }
+    if (!this.started || !now || !now.goal) return
+    const left = now.song.until - now.audio.currentTime
+    if (left < AHEAD || now.song === fourTowers) void this.file(this.next)
+    if (now.audio.ended || left < 0) this.another({ fadeOut: 9 })
   }
 
-  private another(how: { fadeOut: number }) {
-    this.turn = (this.turn + 1) % PLAYING.length
-    this.play(PLAYING[this.turn]!, { fadeIn: 2, ...how })
+  private another(how: { fadeIn?: number; fadeOut?: number }) {
+    this.play(this.next, { fadeIn: 2, ...how })
+    this.next = this.order.next().value
+  }
+
+  /** How far the notes of the towers must move to fit what is playing. */
+  get shift(): number {
+    return (this.on && this.volume && this.decks.at(-1)?.song.shift) || 0
   }
 
   /** Four Towers, so that it lifts off in this many seconds. */

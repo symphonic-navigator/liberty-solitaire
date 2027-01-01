@@ -12,7 +12,7 @@ king. Win, and the four towers lift off.
 ## State
 
 First playable version: Klondike with draw 1 or draw 3, unlimited undo, auto-resolve, a score across all games, and five
-languages (German, English, French, Spanish, Italian). Three songs, lift doors, hints, and a detector that says so when a game
+languages (German, English, French, Spanish, Italian). Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
 
 ## Honest odds
@@ -31,6 +31,12 @@ proved that there is none. The level comes from a simulated player who sees only
 times: the more often it gets stuck, the harder the deal. "Solvable deals only" leaves the unwinnable ones out, without points.
 
 `pnpm rate` makes the list anew, with the same result every time. It takes about half an hour on four cores.
+
+## Sound
+
+Every sound is computed by the [synthesizer in the game](src/app/sound/synth.ts), no recordings. A card that goes to its foundation plays
+a note, higher with each floor of its tower, and the notes follow the key of the song that is playing. Music and sounds have
+separate volumes in the menu; 0 is off.
 
 ## Controls
 

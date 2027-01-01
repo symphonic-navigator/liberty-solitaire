@@ -4,6 +4,7 @@ import { HOUSES } from '../rules/klondike/rules'
 import type { Texts } from './languages'
 import { Key, type Shown } from './Key'
 import { calm } from './motion'
+import type { Sounds } from './sound/player'
 
 export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
 
@@ -67,6 +68,7 @@ function Dial() {
 interface Props {
   state: DoorState
   t: Texts
+  sounds: Sounds
   symbols: Shown
   /** Another window plays. */
   elsewhere: boolean
@@ -75,12 +77,16 @@ interface Props {
   onArrive: () => void
 }
 
-export function Doors({ state, t, symbols, elsewhere, onEnter, onArrive }: Props) {
+export function Doors({ state, t, sounds, symbols, elsewhere, onEnter, onArrive }: Props) {
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (state !== 'opening' && state !== 'closing') return
-    if (calm()) return onArrive()
+    if (calm()) {
+      if (state === 'opening') sounds.play([{ sound: 'bell' }])
+      return onArrive()
+    }
+    sounds.play(state === 'opening' ? [{ sound: 'bell', at: NEEDLE / 1000 }, { sound: 'doors-open', at: NEEDLE / 1000 }] : [{ sound: 'doors-close' }])
     const part = (name: string) => box.current!.querySelector(`[data-part=${name}]`)!
     const opening = state === 'opening'
     const how = { duration: opening ? OPEN : CLOSE, delay: opening ? NEEDLE : 0, easing: SLIDE, fill: 'both' as const }

@@ -4,6 +4,8 @@ import { Cursor } from './cursor'
 import { pickDeal } from './deals'
 import { Game } from './game'
 import { Jukebox } from './jukebox'
+import { cuesOf } from './sound/cues'
+import { Sounds } from './sound/player'
 import './style.css'
 
 /** From 0 up to, but never, 1. */
@@ -15,4 +17,14 @@ const game = new Game({
   now: () => Date.now(),
 }, false)
 
-createRoot(document.getElementById('root')!).render(<App game={game} cursor={new Cursor(game)} jukebox={new Jukebox()} />)
+const jukebox = new Jukebox(chance)
+const sounds = new Sounds(() => jukebox.shift)
+let before = game.state
+game.subscribe(() => {
+  const cues = cuesOf(before, game.state)
+  if (game.state.session !== before.session) sounds.stopDealing()
+  before = game.state
+  sounds.play(cues)
+})
+
+createRoot(document.getElementById('root')!).render(<App game={game} cursor={new Cursor(game)} jukebox={jukebox} sounds={sounds} />)

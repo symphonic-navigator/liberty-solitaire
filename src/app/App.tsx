@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { canRedo, canUndo } from '../engine/session'
+import { canRedo, canUndo, type Session } from '../engine/session'
 import { COLUMNS, type Draw } from '../rules/klondike/rules'
 import { Controllers, type Command, type Pad } from './controllers'
 import type { Cursor, Direction } from './cursor'
@@ -14,6 +14,7 @@ import { LANGUAGE_NAMES, LANGUAGES, pickLanguage, say, texts } from './languages
 import { pointsFor, scoreOf, solvableOf } from './record'
 import { Score } from './Score'
 import { Seat } from './seat'
+import type { Sounds } from './sound/player'
 import { Table } from './Table'
 import { SKIP, Win } from './Win'
 
@@ -29,7 +30,9 @@ const isArrow = (command: Command): command is Direction => ['up', 'down', 'left
 /** How far a mouse moves, in pixels, before it takes over. A bump against the table doesn't count. */
 const MOUSE_WAKES = 8
 
-export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; jukebox: Jukebox }) {
+interface Props { game: Game; cursor: Cursor; jukebox: Jukebox; sounds: Sounds }
+
+export function App({ game, cursor, jukebox, sounds }: Props) {
   const state = useSyncExternalStore(game.subscribe, game.getState)
   const place = useSyncExternalStore(cursor.subscribe, cursor.getState)
   const [shown, setShown] = useState<Shown>(null)
@@ -67,9 +70,10 @@ export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; juk
   }
   /** `firmly` also when another window plays. A controller reaches every window, so it may not do that. */
   const enter = async (firmly: boolean) => {
-    if (firmly) jukebox.start()
+    const play = () => { jukebox.start(); sounds.start() }
+    if (firmly) play()
     if (!(await seat.take(firmly))) return
-    jukebox.start()
+    play()
     jukebox.land()
     game.wake()
     setElsewhere(false)
@@ -78,6 +82,7 @@ export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; juk
   const leaveSeat = () => {
     game.sleep()
     jukebox.sleep()
+    sounds.sleep()
     cursor.hide()
     setOpen(null)
     setElsewhere(true)
@@ -89,6 +94,14 @@ export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; juk
   const toggleMusic = () => game.change({ music: !settings.music })
 
   useEffect(() => jukebox.set(settings.music, settings.volume), [settings.music, settings.volume])
+  useEffect(() => sounds.set(settings.sounds), [settings.sounds])
+  // Cards in the cursor's hand: taken up, or put back where they were.
+  const hand = useRef<Session | null>(null)
+  useEffect(() => {
+    if (place.held && !hand.current) sounds.play([{ sound: 'pick' }])
+    else if (!place.held && hand.current === session) sounds.play([{ sound: 'put', gain: 0.6 }])
+    hand.current = place.held ? session : null
+  }, [place.held])
   useEffect(() => { if (!state.lost) setQuiet(false) }, [state.lost])
 
   useEffect(() => void (document.documentElement.lang = language), [language])
@@ -154,6 +167,7 @@ export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; juk
     setHolding(command === 'holdFinish' && phase === 'playing' && !!state.offer)
     if (command === 'letGo') return
     jukebox.resume()
+    sounds.rest()
     if (doors === 'closing') return
     const box = dialogNow()
     if (doors === 'closed') return command === 'press' ? void enter(false) : undefined
@@ -204,6 +218,7 @@ export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; juk
     }
     const onDown = () => {
       jukebox.resume()
+      sounds.rest()
       take()
     }
     addEventListener('pointermove', onMove)
@@ -238,7 +253,7 @@ export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; juk
       <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden">{about.join(' · ')}</p>
 
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
-      {doors === 'closed' ? <div className="flex-1" /> : <Table game={game} state={state} cursor={place} t={t} delay={doors === 'opening' ? 1000 : 0} />}
+      {doors === 'closed' ? <div className="flex-1" /> : <Table game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} />}
 
       <footer inert={shut} className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4" onMouseDown={keepFocus}>
         <div className="flex gap-2">
@@ -282,9 +297,9 @@ export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; juk
         </div>
       )}
 
-      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} symbols={shown} onNext={newGame} />}
+      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} sounds={sounds} symbols={shown} onNext={newGame} />}
 
-      <Doors state={doors} t={t} symbols={shown} elsewhere={elsewhere} onEnter={() => void enter(true)} onArrive={arrive} />
+      <Doors state={doors} t={t} sounds={sounds} symbols={shown} elsewhere={elsewhere} onEnter={() => void enter(true)} onArrive={arrive} />
 
       {open === 'leave' && (
         <Dialog title={t.leaveTitle} onClose={close}>
@@ -344,6 +359,18 @@ export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; juk
             id="volume" type="range" min="0" max="100" className="mb-6 h-11 w-full accent-gold"
             value={settings.music ? Math.round(settings.volume * 100) : 0}
             onChange={(e) => game.change({ music: e.target.value !== '0', ...(e.target.value !== '0' && { volume: Number(e.target.value) / 100 }) })}
+          />
+          <label className="mb-1 block font-semibold" htmlFor="sounds">{t.sounds}: {t.volume}</label>
+          <input
+            id="sounds" type="range" min="0" max="100" className="mb-6 h-11 w-full accent-gold"
+            value={Math.round(settings.sounds * 100)}
+            onChange={(e) => {
+              const volume = Number(e.target.value) / 100
+              game.change({ sounds: volume })
+              // Heard at once, so that nobody has to guess.
+              sounds.set(volume)
+              sounds.play([{ sound: 'put' }])
+            }}
           />
           <h3 className="mb-1 font-semibold">{t.statistics}</h3>
           <p>{t.played}: {number(record.played)} · {t.won}: {number(record.won)}</p>

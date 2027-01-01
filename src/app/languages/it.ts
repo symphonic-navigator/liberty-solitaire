@@ -23,6 +23,7 @@ const it: Texts = {
   leaveNo: 'Continua a giocare',
   enter: 'Sali',
   music: 'Musica',
+  sounds: 'Suoni',
   volume: 'Volume',
   musicBy: 'Musica creata con ElevenLabs',
   source: 'Codice sorgente su GitHub',

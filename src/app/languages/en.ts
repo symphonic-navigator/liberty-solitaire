@@ -21,6 +21,7 @@ const en = {
   leaveNo: 'Keep playing',
   enter: 'Step in',
   music: 'Music',
+  sounds: 'Sounds',
   volume: 'Volume',
   musicBy: 'Music made with ElevenLabs',
   source: 'Source code on GitHub',
