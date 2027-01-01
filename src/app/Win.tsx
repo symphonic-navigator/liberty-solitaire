@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { gainOf, totalOf, type GameState } from './game'
 import { kindOf } from './games'
 import type { Jukebox } from './jukebox'
+import { goalText } from './Challenges'
 import { say, type Texts } from './languages'
 import { drawLaunch, FIRST_IGNITION, igniteAt, launchLength } from './launch'
 import { calm } from './motion'
@@ -10,7 +11,7 @@ import { Score } from './Score'
 import { Key, type Shown } from './Key'
 import type { Sounds } from './sound/player'
 
-interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; sounds: Sounds; symbols: Shown; onNext: () => void }
+interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; sounds: Sounds; symbols: Shown; onNext: () => void; onAgain: () => void }
 
 /** What a controller sends, which has no events of its own. */
 export const SKIP = 'skip-launch'
@@ -18,12 +19,13 @@ export const SKIP = 'skip-launch'
 /** The last card flies home before the posters grow. */
 const LANDING = 0.35
 
-export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Props) {
+export function Win({ state, t, language, jukebox, sounds, symbols, onNext, onAgain }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const time = useRef(-LANDING)
   const [done, setDone] = useState(calm)
   const [counted, setCounted] = useState(false)
   const { wins } = state.record
+  const { challenge } = state
   const gain = gainOf(state)
   const kind = kindOf(state.game)
   const points = (n: number) => say(t.points, { points: n.toLocaleString(language) })
@@ -107,13 +109,20 @@ export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Pr
         <div className="framed relative mx-4 mt-[30vh] px-8 py-7 text-center sm:px-14" role="alertdialog" aria-label={t.wonTitle}>
           <h2 className="font-title text-4xl text-gold sm:text-6xl">{t.wonTitle}</h2>
           <p className="mt-3 text-lg">{t[kind.board.homes.length > 4 ? 'wonTextEight' : 'wonText']}</p>
-          {gain
+          {challenge ? (
+            <p className="mx-auto mt-3 mb-5 max-w-md text-lg text-gold">
+              {challenge.progress.reached ? <>{goalText(t, state.game, challenge.goal)}<br />✓ {t.challenges.done}</> : say(t.challenges.missed, { done: challenge.progress.done, all: challenge.progress.all })}
+            </p>
+          ) : gain
             ? <p className="my-3 font-title text-3xl text-gold">+{points(gain)}</p>
             : <p className="mx-auto my-3 max-w-md text-gold">{state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(kind, state.mode, state.level)) })}</p>}
-          <div className="mb-5 flex justify-center">
+          {!challenge && <div className="mb-5 flex justify-center">
             <Score value={totalOf(state, counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />
+          </div>}
+          <div className="flex flex-wrap justify-center gap-3">
+            {challenge && !challenge.progress.reached && <button className="button chosen" autoFocus onClick={onAgain}>{t.tryAgain}<Key shown={symbols} command="press" /></button>}
+            <button className={`button ${challenge && !challenge.progress.reached ? '' : 'chosen'}`} autoFocus={!challenge || challenge.progress.reached} onClick={onNext}>{challenge ? t.challenges.back : t.newGame}{(!challenge || challenge.progress.reached) && <Key shown={symbols} command="press" />}</button>
           </div>
-          <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}<Key shown={symbols} command="press" /></button>
         </div>
       )}
     </div>

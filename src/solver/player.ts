@@ -1,6 +1,7 @@
 import { randomSource } from '../engine/random'
 import type { Move, Table } from '../engine/table'
 import { COLUMNS, HOUSES, type KlondikeOptions } from '../rules/klondike/rules'
+import { asMoves, type Step } from './solve'
 import { comingUp, fits, houseOf, positionOf, valueOf, type Position } from './position'
 
 /** A card or a run that a sensible person might move. */
@@ -75,21 +76,25 @@ function best(all: readonly Idea[], mood: () => number): Idea | null {
 /** How far the player strays from the rules of thumb. */
 const MOOD = 30
 
-/** One game of the simple player. It knows the row, as anybody does after one pass, but no face-down card of a column. */
-function plays(start: Position, draw: number, chance: () => number): boolean {
+type Path = Omit<Step, 'weight'>[]
+
+/** One game of the simple player, and how it was won. It knows the row, as anybody does after one pass, but no face-down card of a column. */
+function plays(start: Position, draw: number, chance: () => number): Path | null {
   const columns = start.columns.map((column) => [...column])
   const covered = [...start.covered]
   const home = [...start.home]
   const row = [...start.row]
   let { drawn } = start
+  const path: Path = []
   const mood = () => chance() * MOOD
   const goHome = (card: number) => void home[houseOf(card)]!++
   for (;;) {
-    if (home.every((count) => count === 13)) return true
+    if (home.every((count) => count === 13)) return path
     const idea = best(ideas({ columns, covered, home, row, drawn }, comingUp(row.length, drawn, draw)), mood)
-    if (!idea) return false
+    if (!idea) return null
     const { from, to, count } = idea
     if ('row' in from) {
+      path.push(to === 'home' ? { kind: 'row-home', from: from.row, to: 0, count } : { kind: 'row-column', from: from.row, to, count })
       const [card] = row.splice(from.row - 1, 1)
       drawn = from.row - 1
       if (to === 'home') goHome(card!)
@@ -99,24 +104,33 @@ function plays(start: Position, draw: number, chance: () => number): boolean {
     const column = columns[from.column]!
     const first = covered[from.column]!
     const cards = column.splice(-count)
+    path.push(to === 'home' ? { kind: 'column-home', from: from.column, to: 0, count } : { kind: 'column-column', from: from.column, to, count })
     if (to === 'home') goHome(cards[0]!)
     else {
       columns[to]!.push(...cards)
       // Part of a run moved only to send the card beneath it home, so that follows at once.
-      if (column.length > first) goHome(column.pop()!)
+      if (column.length > first) {
+        path.push({ kind: 'column-home', from: from.column, to: 0, count: 1 })
+        goHome(column.pop()!)
+      }
     }
     if (column.length === first && first) covered[from.column]!--
   }
 }
 
 /** How many of its games with this deal the simple player wins, from 0 to 1. Always the same for the same deal. */
-export function easeOf(table: Table, { draw }: KlondikeOptions, seed: number, games = 400): number {
+export const easeOf = (table: Table, options: KlondikeOptions, seed: number, games = 400): number =>
+  pathsOf(table, options, seed, games).length / games
+
+/** The games that the simple player wins, as moves. */
+export const winsOf = (table: Table, options: KlondikeOptions, seed: number, games = 400): Move[][] =>
+  pathsOf(table, options, seed, games).map((path) => asMoves(table, options, positionOf(table).row, path))
+
+function pathsOf(table: Table, { draw }: KlondikeOptions, seed: number, games: number): Path[] {
   const start = positionOf(table)
   const next = randomSource(seed)
   const chance = () => next() / 2 ** 32
-  let won = 0
-  for (let i = 0; i < games; i++) if (plays(start, draw, chance)) won++
-  return won / games
+  return Array.from({ length: games }, () => plays(start, draw, chance)).filter((path) => path !== null)
 }
 
 /** The best move by what lies face up, apart from drawing. Null if nothing looks useful. */

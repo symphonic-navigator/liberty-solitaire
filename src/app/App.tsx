@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { canRedo, canUndo, type Session } from '../engine/session'
+import { Challenges, dayText, goalText } from './Challenges'
+import { dayOf, type Day } from './challenges/days'
 import { Controllers, type Command, type Pad } from './controllers'
 import type { Cursor, Direction } from './cursor'
 import { Dialog } from './Dialog'
@@ -8,10 +10,11 @@ import { LEVELS, type Level } from './deals/list'
 import { isSlider, moveFocus, pressFocused } from './focus'
 import { gainOf, totalOf, type Game } from './game'
 import { KINDS, kindOf } from './games'
-import type { GameId, Kind } from './games/kind'
+import type { GameId } from './games/kind'
 import type { Jukebox } from './jukebox'
 import { Key, type Shown } from './Key'
-import { LANGUAGE_NAMES, LANGUAGES, pickLanguage, say, texts, type Texts } from './languages'
+import { LANGUAGE_NAMES, LANGUAGES, pickLanguage, say, texts } from './languages'
+import { modeName } from './modes'
 import { pointsFor, solvableOf } from './record'
 import { Score } from './Score'
 import { Seat } from './seat'
@@ -28,12 +31,11 @@ const keepFocus = (e: MouseEvent) => e.preventDefault()
 const ARROWS: Readonly<Record<string, Direction>> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 const isArrow = (command: Command): command is Direction => ['up', 'down', 'left', 'right'].includes(command)
 
+/** Links always lead there. What follows the # may not reach the game inside an artifact. */
+const HOME = 'https://symphonic-navigator.github.io/liberty-solitaire/'
+
 /** How far a mouse moves, in pixels, before it takes over. A bump against the table doesn't count. */
 const MOUSE_WAKES = 8
-
-/** What a player can choose apart from the level. */
-const modeName = (t: Texts, { id }: Kind, mode: number) =>
-  id === 'klondike' ? (mode === 1 ? t.drawOne : t.drawThree) : mode === 1 ? t.oneHouse : t.twoHouses
 
 interface Props { game: Game; cursor: Cursor; jukebox: Jukebox; sounds: Sounds }
 
@@ -43,11 +45,11 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const [shown, setShown] = useState<Shown>(null)
   const [holding, setHolding] = useState(false)
   const [elsewhere, setElsewhere] = useState(false)
-  const [open, setOpen] = useState<'menu' | 'leave' | 'offer' | null>(null)
+  const [open, setOpen] = useState<'menu' | 'leave' | 'offer' | { readonly day: Day } | null>(null)
   const [warned, setWarned] = useState(false)
   const [doors, setDoors] = useState<DoorState>('closed')
   const [quiet, setQuiet] = useState(false) // the message about a lost game was put away
-  const { session, phase, settings, record, deal, mode, level, truth, lesson } = state
+  const { session, phase, settings, record, deal, mode, level, truth, lesson, challenge } = state
   const kind = kindOf(state.game)
   const language = settings.language ?? pickLanguage(navigator.languages)
   const t = texts[language]
@@ -65,15 +67,42 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const isListed = useMemo(() => !!kind.verdictOf(deal, mode), [kind, deal, mode])
   const about = lesson
     ? [kind.name, t.howTo, say(t.lessonOf, { n: lesson.at + 1, all: kind.lessons.length })]
-    : [t.levels[level], gain ? number(gain) : t.noPoints]
-  if (!lesson && state.game !== 'klondike') about.unshift(kind.name)
-  if (!lesson && (state.solvable || (!state.again && isListed))) about.push(oddsText(mode, level, state.solvable))
+    : challenge
+      ? [dayText(challenge.day, language), t.levels[level], goalText(t, state.game, challenge.goal)]
+      : [t.levels[level], gain ? number(gain) : t.noPoints]
+  if (challenge && !lesson) {
+    const { done, all, over } = challenge.progress
+    if (over) about.push(say(t.challenges.over, { n: done - all }))
+    else if (challenge.goal.kind !== 'win') about.push(say(t.challenges.count, { done, all }))
+  }
+  if (!lesson && (challenge || state.game !== 'klondike')) about.unshift(kind.name)
+  if (!lesson && !challenge && (state.solvable || (!state.again && isListed))) about.push(oddsText(mode, level, state.solvable))
 
   const newGame = () => {
     if (lesson) return game.stopTeaching()
+    if (challenge) return openCalendar()
     if (phase === 'won') setDoors('closing')
     else if (phase !== 'over' && session.at > 0) return state.lost ? game.giveUp() : setOpen('leave')
     else game.newDeal()
+  }
+  /** The calendar, at the day that lies on the table or else today. After a win there is nothing to go back to but the game that waits. */
+  const openCalendar = () => {
+    const day = challenge?.day ?? dayOf(new Date())
+    if (challenge && phase === 'won') leaveChallenge()
+    setOpen({ day })
+  }
+  const leaveChallenge = () => {
+    if (phase === 'won') jukebox.land()
+    game.stopChallenge()
+  }
+  const shareDay = async (day: Day) => {
+    const link = `${HOME}#${day}`
+    try {
+      await navigator.clipboard.writeText(link)
+      return null
+    } catch {
+      return link
+    }
   }
   const arrive = () => {
     if (doors === 'opening') return setDoors('open')
@@ -282,7 +311,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
       <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden">{about.join(' · ')}</p>
 
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
-      {doors === 'closed' ? <div className="flex-1" /> : <Table key={`${state.game} ${lesson?.at ?? ''}`} game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} />}
+      {doors === 'closed' ? <div className="flex-1" /> : <Table key={`${state.game} ${lesson?.at ?? ''} ${challenge?.day ?? ''}`} game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} />}
 
       <footer inert={shut} className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4" onMouseDown={keepFocus}>
         <div className="flex gap-2">
@@ -301,7 +330,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
             {place.held ? <span>{t.putBack}<Key shown={shown} command="back" /></span> : stock && !onStock && <span>{t.drawCard}<Key shown={shown} command="draw" /></span>}
           </p>
         ) : <span />}
-        <button className="button justify-self-end px-3! sm:px-4.5!" onClick={newGame}>{t.newGame}<Key shown={shown} command="new" /></button>
+        <button className="button justify-self-end px-3! sm:px-4.5!" onClick={newGame}>{challenge && !lesson ? t.challenges.title : t.newGame}<Key shown={shown} command="new" /></button>
       </footer>
 
       {state.cannotSave && !warned && (
@@ -341,9 +370,27 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
         </div>
       )}
 
-      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} sounds={sounds} symbols={shown} onNext={newGame} />}
+      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} sounds={sounds} symbols={shown} onNext={newGame} onAgain={() => { jukebox.land(); game.tryAgain() }} />}
 
       <Doors state={doors} t={t} sounds={sounds} symbols={shown} elsewhere={elsewhere} onEnter={() => void enter(true)} onArrive={arrive} />
+
+      {open && typeof open === 'object' && (
+        <Challenges
+          state={state} t={t} language={language} first={open.day} onClose={close} onShare={shareDay}
+          onPlay={(day, id) => { close(); game.startChallenge(day, id) }}
+        />
+      )}
+
+      {challenge?.sign && !open && (
+        <Dialog title={t.challenges.doneTitle} onClose={() => game.closeSign()}>
+          <p className="mb-1 text-lg">{goalText(t, state.game, challenge.goal)}</p>
+          <p className="mb-6">{t.challenges.doneText}</p>
+          <div className="flex flex-wrap gap-3">
+            <button className="button chosen" autoFocus onClick={() => { game.closeSign(); openCalendar() }}>{t.challenges.back}</button>
+            <button className="button" onClick={() => game.closeSign()}>{t.challenges.playOn}</button>
+          </div>
+        </Dialog>
+      )}
 
       {open === 'leave' && (
         <Dialog title={t.leaveTitle} onClose={close}>
@@ -378,7 +425,8 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
 
       {open === 'menu' && (
         <Dialog title={t.menu} onClose={close}>
-          <button className={`button w-full ${KINDS.length > 1 ? 'mb-2' : 'mb-6'}`} onClick={() => { close(); newGame() }}>{t.newGame}</button>
+          <button className="button mb-2 w-full" onClick={() => { close(); if (challenge) leaveChallenge(); else newGame() }}>{challenge ? t.challenges.leave : t.newGame}</button>
+          <button className="button mb-2 w-full" onClick={openCalendar}>{t.challenges.title}</button>
           {KINDS.length > 1 && (
             <div className="mb-2 grid grid-cols-3 gap-2" role="group" aria-label={t.game}>
               {KINDS.map(({ id, name }) => (

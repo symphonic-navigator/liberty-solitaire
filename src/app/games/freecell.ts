@@ -25,6 +25,7 @@ export const freecellKind: Kind = {
   steps: (table, move) => freecell.steps(table, move),
   legalMoves: (table) => freecell.legalMoves(table),
   isWon: freecell.isWon,
+  part: (table, n) => ({ done: HOUSES.filter((house) => table[house]!.length >= n).length, all: HOUSES.length }),
   canTake: freecell.canLift,
   stockMove: () => null,
   quickMove(table, pile, count) {

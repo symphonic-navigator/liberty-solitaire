@@ -143,7 +143,7 @@ export function* searchWin(table: Table, limit: number): Generator<void, Solutio
     while (lowest < shelves.length && !shelves[lowest]?.length) lowest++
     const node = shelves[lowest]?.pop()
     if (!node) return { answer: 'no' }
-    if (node.at.home.every((n) => n === 13)) return { answer: 'yes', moves: asMoves(table, node) }
+    if (node.at.home.every((n) => n === 13)) return { answer: 'yes', moves: asMoves(table, pathTo(node)) }
     for (const step of stepsFrom(node.at)) {
       const at = after(node.at, step)
       const name = nameOf(at)
@@ -162,12 +162,16 @@ export function asMove(table: Table, { from, to, count }: Step): Move {
   return { from: source, to: to === 'cell' ? CELLS.find((cell) => !table[cell]!.length)! : COLUMNS[to]!, count }
 }
 
-/** The way to a position. The rules check every move of it. */
-function asMoves(start: Table, end: Node): Move[] {
+function pathTo(end: Node): Step[] {
   const path: Step[] = []
   for (let node: Node | null = end; node?.step; node = node.before) path.push(node.step)
+  return path.reverse()
+}
+
+/** Steps as moves of the game. The rules check every one of them. */
+export function asMoves(start: Table, path: readonly Step[]): Move[] {
   let table = start
-  return path.reverse().map((step) => {
+  return path.map((step) => {
     const move = asMove(table, step)
     const steps = freecell.steps(table, move)
     if (!steps) throw new Error(`The solver made an illegal move from ${move.from} to ${move.to}`)

@@ -1,8 +1,10 @@
 import { begin, play, type Session } from '../engine/session'
 import type { Move } from '../engine/table'
+import { challengeOf } from './challenges'
+import { isDay, type Day } from './challenges/days'
 import { isLevel, type Level } from './deals/list'
 import { isGame, kindOf } from './games'
-import type { GameId, Kind } from './games/kind'
+import { GAME_IDS, type GameId, type Kind } from './games/kind'
 import { isLanguage, type Language } from './languages'
 import type { GameRecord, Win } from './record'
 
@@ -23,6 +25,19 @@ export interface SavedGame {
   readonly solvable: boolean
   readonly again: boolean
 }
+
+/** The one challenge in progress. */
+export interface SavedChallenge {
+  readonly game: GameId
+  readonly day: Day
+  readonly session: Session
+  /** It lies on the table, and is not only waiting in the calendar. */
+  readonly running: boolean
+  /** The player was told that the goal is reached. */
+  readonly told: boolean
+}
+/** The days on which the challenge of each game was done. */
+export type Marks = Readonly<Partial<Record<GameId, readonly Day[]>>>
 
 /** What is set for the next deal of one game. */
 interface OwnSettings {
@@ -47,6 +62,8 @@ export type Settings = OwnSettings & SharedSettings
 // Klondike was there first, so its names have no game in them.
 const keyOf = (id: GameId, what: 'game' | 'record') => `liberty-solitaire/${id === 'klondike' ? '' : `${id}/`}${what}`
 const SETTINGS = 'liberty-solitaire/settings'
+const CHALLENGE = 'liberty-solitaire/challenge'
+const MARKS = 'liberty-solitaire/challenges'
 /** What the mode is called in what is saved. */
 const modeName = (id: GameId) => (id === 'klondike' ? 'draw' : 'mode')
 
@@ -91,6 +108,10 @@ function replay(kind: Kind, data: unknown): SavedGame | null {
     ...(isLevel(level) && { level }), solvable: solvable === true, again: again === true,
   }
 }
+
+/** Whatever is odd about them is left out. */
+export const marksIn = (x: unknown): Marks =>
+  isObject(x) ? Object.fromEntries(GAME_IDS.flatMap((id) => (Array.isArray(x[id]) ? [[id, x[id].filter(isDay)]] : []))) : {}
 
 export class Saves {
   /** True once the browser refused to keep something. */
@@ -153,6 +174,39 @@ export class Saves {
     return next
   }
 
+  challenge(): SavedChallenge | null {
+    const data = parse(this.read(CHALLENGE))
+    if (!isObject(data) || !isGame(data.rules) || !isDay(data.day)) return null
+    const known = challengeOf(data.day, data.rules)
+    const saved = replay(kindOf(data.rules), data)
+    if (!known || !saved || saved.deal !== known.deal || saved.mode !== known.mode) return null
+    return { game: data.rules, day: data.day, session: saved.session, running: data.running === true, told: data.told === true }
+  }
+
+  keepChallenge(challenge: SavedChallenge | null) {
+    if (!challenge) return this.write(CHALLENGE, '')
+    const { game, session, ...rest } = challenge
+    const { deal, mode } = challengeOf(rest.day, game)!
+    const moves = session.played.map((p) => p.move)
+    this.write(CHALLENGE, JSON.stringify({ rules: game, version: kindOf(game).version, deal, [modeName(game)]: mode, ...rest, at: session.at, moves }))
+  }
+
+  marks(): Marks {
+    const data = parse(this.read(MARKS))
+    return isObject(data) ? marksIn(data.marks) : {}
+  }
+
+  /** Adds to the marks as they are now, which another window may have written. None is ever taken away. */
+  addMarks(more: Marks): Marks {
+    const now = this.marks()
+    const marks = Object.fromEntries(GAME_IDS.flatMap((id) => {
+      const days = new Set([...(now[id] ?? []), ...(more[id] ?? [])])
+      return days.size ? [[id, [...days].sort()]] : []
+    }))
+    this.write(MARKS, JSON.stringify({ marks }))
+    return marks
+  }
+
   private savedSettings(): Record<string, unknown> {
     const data = parse(this.read(SETTINGS))
     return isObject(data) ? data : {}
@@ -183,9 +237,9 @@ export class Saves {
     }
   }
 
-  /** Also remembers that this game was the last one. What is set for the others stays. */
-  keepSettings(id: GameId, { mode, level, solvable, taught, ...shared }: Settings) {
+  /** Also remembers which game was the last one. What is set for the others stays. */
+  keepSettings(id: GameId, { mode, level, solvable, taught, ...shared }: Settings, last = id) {
     const own = { [modeName(id)]: mode, level, solvable, taught }
-    this.write(SETTINGS, JSON.stringify({ ...this.savedSettings(), ...shared, game: id, ...(id === 'klondike' ? own : { [id]: own }) }))
+    this.write(SETTINGS, JSON.stringify({ ...this.savedSettings(), ...shared, game: last, ...(id === 'klondike' ? own : { [id]: own }) }))
   }
 }

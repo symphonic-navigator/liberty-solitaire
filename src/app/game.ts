@@ -1,10 +1,13 @@
 import { begin, canRedo, canUndo, play, redo, undo, type Session } from '../engine/session'
 import type { Move, Step, Table } from '../engine/table'
+import { challengeOf } from './challenges'
+import type { Day } from './challenges/days'
+import { progressOf, type Goal, type Progress } from './challenges/goals'
 import type { Choice, Dealt, Level } from './deals/list'
 import { KINDS, kindOf } from './games'
 import type { GameId, Kind } from './games/kind'
 import { EMPTY_RECORD, pointsFor, scoreOf, type GameRecord, type Win } from './record'
-import { Saves, type Settings, type Storage } from './saves'
+import { Saves, type Marks, type SavedChallenge, type Settings, type Storage } from './saves'
 
 export type { Storage } from './saves'
 
@@ -31,6 +34,20 @@ export interface GameState {
   readonly blocked: boolean
   /** The tutorial: which of its tables this is, and whether its moves are made. The game behind it waits. */
   readonly lesson: { readonly at: number; readonly done: boolean } | null
+  /** A daily challenge lies on the table. The games wait behind it. */
+  readonly challenge: {
+    readonly day: Day
+    readonly goal: Goal
+    readonly progress: Progress
+    /** The player was told that the goal is reached. */
+    readonly told: boolean
+    /** A part of the way has just been reached. */
+    readonly sign: boolean
+  } | null
+  /** The challenges done. */
+  readonly marks: Marks
+  /** The challenge that waits in the calendar, or lies on the table. */
+  readonly begun: { readonly day: Day; readonly game: GameId } | null
   /** Of this game. */
   readonly record: GameRecord
   /** What the other games have brought. */
@@ -91,7 +108,7 @@ export class Game {
   /** Behind closed doors it starts asleep: another window may be playing. */
   constructor(private readonly needs: Needs, private awake = true) {
     this.saves = new Saves(needs.storage)
-    this.state = this.load()
+    this.state = this.loadAny()
     if (awake) this.begun()
   }
 
@@ -99,7 +116,7 @@ export class Game {
   wake() {
     this.sleep()
     this.awake = true
-    this.state = this.load()
+    this.state = this.loadAny()
     this.begun()
     for (const listener of this.listeners) listener()
   }
@@ -115,6 +132,22 @@ export class Game {
     return kindOf(this.state.game)
   }
 
+  private loadAny(): GameState {
+    const saved = this.saves.challenge()
+    return saved?.running ? { ...this.load(saved.game), ...this.asChallenge(saved) } : this.load()
+  }
+
+  /** What a challenge changes about the state of its game. It counts like a deal played before: no points, no statistics. */
+  private asChallenge({ game, day, session, told }: SavedChallenge) {
+    const { deal, mode, level, goal } = challengeOf(day, game)!
+    const kind = kindOf(game)
+    const progress = progressOf(kind, goal, session.table, session.at)
+    return {
+      deal, mode, level, session, again: true, solvable: false, offer: kind.finish(session.table, mode),
+      challenge: { day, goal, progress, told, sign: false }, begun: { day, game },
+    }
+  }
+
   private load(game = this.saves.lastGame()): GameState {
     const kind = kindOf(game)
     const settings = this.saves.settings(game)
@@ -127,6 +160,7 @@ export class Game {
       : this.needs.nextDeal({ ...settings, game }, new Set(record.seen))
     const mode = saved?.mode ?? settings.mode
     const session = saved?.session ?? begin(kind.deal(next.deal, mode))
+    const begun = this.saves.challenge()
     const others = KINDS.filter((other) => other !== kind)
     return {
       game, ...next, mode, session, record, settings,
@@ -136,6 +170,9 @@ export class Game {
       lost: false,
       blocked: false,
       lesson: null,
+      challenge: null,
+      marks: this.saves.marks(),
+      begun: begun && { day: begun.day, game: begun.game },
       truth: null,
       hint: null,
       offer: kind.finish(session.table, mode),
@@ -146,7 +183,7 @@ export class Game {
 
   /** Another game comes on the table, as it was left. This one waits. */
   switchTo(game: GameId) {
-    if (game === this.state.game && !this.state.lesson) return
+    if (game === this.state.game && !this.state.lesson && !this.state.challenge) return
     this.put(game)
   }
 
@@ -154,6 +191,8 @@ export class Game {
   private put(game: GameId) {
     clearTimeout(this.timer)
     clearTimeout(this.searching)
+    const left = this.saves.challenge()
+    if (left?.running) this.saves.keepChallenge(left.session.played.length ? { ...left, running: false } : null)
     const { settings: { language, music, volume, sounds }, cannotSave } = this.state
     const next = this.load(game)
     // Where nothing can be saved, what was set must not be forgotten.
@@ -165,7 +204,39 @@ export class Game {
 
   /** From the tutorial back to the game, which lies there as it was left. */
   stopTeaching() {
-    if (this.state.lesson) this.put(this.state.game)
+    if (!this.state.lesson) return
+    const waiting = this.state.challenge && this.saves.challenge()
+    if (waiting) this.play(waiting, 0)
+    else this.put(this.state.game)
+  }
+
+  /** The challenge of a day comes on the table: as it was left, or anew. */
+  startChallenge(day: Day, game: GameId, anew = false) {
+    const challenge = challengeOf(day, game)
+    if (!challenge) return
+    const saved = this.saves.challenge()
+    if (!anew && saved?.day === day && saved.game === game) return this.play({ ...saved, running: true }, 0)
+    this.play({ game, day, session: begin(kindOf(game).deal(challenge.deal, challenge.mode)), running: true, told: false }, this.state.dealt + 1)
+  }
+
+  private play(saved: SavedChallenge, dealt: number) {
+    clearTimeout(this.timer)
+    clearTimeout(this.searching)
+    const { settings: { language, music, volume, sounds }, cannotSave } = this.state
+    const next = this.load(saved.game)
+    this.set({ ...next, settings: { ...next.settings, language, music, volume, sounds }, cannotSave, ...this.asChallenge(saved), dealt })
+    this.lookForAWayOn()
+  }
+
+  /** Back to the game that waits. The challenge can be taken up again, unless it is over. */
+  stopChallenge() {
+    if (this.state.challenge) this.put(this.saves.lastGame())
+  }
+
+  /** The player has read that a part of the way is done, and plays on. */
+  closeSign() {
+    const { challenge } = this.state
+    if (challenge?.sign) this.set({ challenge: { ...challenge, sign: false } })
   }
 
   /** The tutorial, from one of its small tables on. After the last one the game goes on. */
@@ -231,8 +302,9 @@ export class Game {
   }
 
   private keep() {
-    const { game, lesson, deal, mode, session, phase, level, solvable, again } = this.state
+    const { game, lesson, challenge, deal, mode, session, phase, level, solvable, again } = this.state
     if (!this.awake || lesson) return
+    if (challenge) return this.saves.keepChallenge(phase === 'won' ? null : { game, day: challenge.day, session, running: true, told: challenge.told })
     this.saves.keepGame(game, phase === 'won' || phase === 'over' ? null : { deal, mode, session, level, solvable, again, counted: this.counted })
   }
 
@@ -262,13 +334,28 @@ export class Game {
       phase = 'won'
     }
     const lost = phase === 'playing' && this.state.lost
-    this.set({ session, phase, record, lost, blocked: false, hint: null, offer: phase === 'playing' ? kind.finish(session.table, mode) : null })
+    this.set({ ...this.followChallenge(session, phase), session, phase, record, lost, blocked: false, hint: null, offer: phase === 'playing' ? kind.finish(session.table, mode) : null })
     this.lookForAWayOn()
+  }
+
+  private followChallenge(session: Session, phase: GameState['phase']): Partial<GameState> {
+    const { challenge, game } = this.state
+    if (!challenge) return {}
+    const progress = progressOf(this.kind, challenge.goal, session.table, session.at)
+    if (!progress.reached || challenge.told) {
+      return { challenge: { ...challenge, progress, sign: false }, ...(phase === 'won' && { begun: null }) }
+    }
+    // A win has a sign of its own, and while the game finishes by itself one is on its way.
+    const challenged = { ...challenge, progress, told: true, sign: phase === 'playing' }
+    return { challenge: challenged, marks: this.saves.addMarks({ [game]: [challenge.day] }), ...(phase === 'won' && { begun: null }) }
   }
 
   private lookForAWayOn() {
     clearTimeout(this.searching)
-    if (this.state.phase !== 'playing' || this.state.offer || this.state.lesson) {
+    const { challenge } = this.state
+    // A part of the way may still be within reach when the win is not.
+    const isPart = challenge?.goal.kind === 'part' && !challenge.progress.reached
+    if (this.state.phase !== 'playing' || this.state.offer || this.state.lesson || isPart) {
       if (this.state.lost) this.set({ lost: false })
       return
     }
@@ -353,12 +440,15 @@ export class Game {
   }
 
   newDeal() {
+    if (this.state.challenge) return this.stopChallenge()
     const { game, settings, record } = this.state
     this.begin({ mode: settings.mode, solvable: settings.solvable, ...this.needs.nextDeal({ ...settings, game }, new Set(record.seen)) })
   }
 
   /** The same deal from the start, without points. */
   tryAgain() {
+    const { challenge, game } = this.state
+    if (challenge) return this.startChallenge(challenge.day, game, true)
     const { deal, mode, level, solvable } = this.state
     this.begin({ deal, mode, level, solvable, again: true })
   }
@@ -375,6 +465,7 @@ export class Game {
 
   /** Ends the game and tells the truth about the deal. */
   giveUp() {
+    if (this.state.challenge) return this.stopChallenge()
     if (this.state.phase !== 'playing' && this.state.phase !== 'resolving') return
     clearTimeout(this.timer)
     clearTimeout(this.searching)
@@ -402,7 +493,7 @@ export class Game {
 
   change(settings: Partial<Settings>) {
     const next = { ...this.state.settings, ...settings }
-    this.saves.keepSettings(this.state.game, next)
+    this.saves.keepSettings(this.state.game, next, this.state.challenge ? this.saves.lastGame() : this.state.game)
     this.set({ settings: next })
   }
 }
