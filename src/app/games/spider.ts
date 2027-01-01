@@ -25,6 +25,7 @@ export const spiderKind: Kind = {
     columns: COLUMNS,
     homes: TOWERS,
     upper: { stock: 0, ...Object.fromEntries(TOWERS.map((tower, i) => [tower, 2 + i])) },
+    upperLeftHanded: { ...Object.fromEntries(TOWERS.map((tower, i) => [tower, i])), stock: 9 },
     stockBy: COLUMNS.length,
   },
   modes: [1, 2],

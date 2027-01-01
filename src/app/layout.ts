@@ -32,7 +32,7 @@ export interface Layout {
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
 
 /** Where everything lies. The cards are as large as the longest possible column allows. */
-export function layOut({ across, columns, upper, fanned, stockBy }: Board, table: Table, width: number, height: number): Layout {
+export function layOut({ across, columns, upper, fanned, stockBy, stockToLeft }: Board, table: Table, width: number, height: number): Layout {
   const side = across + (across - 1) * GAP
   const w = Math.min(width / (side + 2 * MARGIN), height / DOWNWARDS, WIDEST)
   const left = (width - side * w) / 2
@@ -59,7 +59,7 @@ export function layOut({ across, columns, upper, fanned, stockBy }: Board, table
     let strip = 0
     content.forEach((card, i) => {
       const aside = pile === fanned ? Math.max(0, i - Math.max(0, content.length - 3)) * FAN
-        : pile === 'stock' && stockBy ? Math.floor(i / stockBy) * DEAL_LEFT : 0
+        : pile === 'stock' && stockBy ? Math.floor(i / stockBy) * DEAL_LEFT * (stockToLeft ? -1 : 1) : 0
       cards.set(card.id, { x: x + aside * w, y: y + strip * w, z: z++ })
       const { wide, tight } = card.faceUp ? UP : DOWN
       if (isColumn) strip += mix(tight, wide, k) * squeeze

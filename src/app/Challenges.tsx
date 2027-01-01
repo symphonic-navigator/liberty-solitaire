@@ -7,7 +7,7 @@ import type { GameState } from './game'
 import { kindOf } from './games'
 import type { GameId } from './games/kind'
 import { say, type Texts } from './languages'
-import { modeName } from './modes'
+import { modeName } from './names'
 
 export const goalText = (t: Texts, game: GameId, goal: Goal) =>
   goal.kind === 'win' ? t.challenges.win : goal.kind === 'moves' ? say(t.challenges.moves, { n: goal.most }) : say(t.challenges.parts[game], { n: goal.n })
@@ -52,7 +52,7 @@ export function Challenges({ state, t, language, first, onPlay, onShare, onClose
   }
 
   return (
-    <Dialog title={texts.title} wide onClose={onClose}>
+    <Dialog title={texts.title} wide="very" onClose={onClose}>
       <div className="gap-8 md:grid md:grid-cols-2">
         <section>
           <div className="mb-2 flex items-center justify-between">

@@ -5,7 +5,7 @@ import type { Day } from './challenges/days'
 import { progressOf, type Goal, type Progress } from './challenges/goals'
 import type { Choice, Dealt, Level } from './deals/list'
 import { KINDS, kindOf } from './games'
-import type { GameId, Kind } from './games/kind'
+import { handed, type Board, type GameId, type Kind } from './games/kind'
 import { EMPTY_RECORD, pointsFor, scoreOf, type GameRecord, type Win } from './record'
 import { Saves, type Marks, type SavedChallenge, type Settings, type Storage } from './saves'
 
@@ -79,6 +79,9 @@ const MOST_FOR_WAY = 60_000
 /** For a deal that isn't in the list. About two seconds of thinking. */
 const MOST_FOR_TRUTH = 300_000
 
+/** A longer time between two looks at the clock means that the computer slept. */
+const LONGEST_LOOK = 5000
+
 /** All empty cells are alike, and so are all empty columns. */
 const isLike = (table: Table, a: Move, b: Move) =>
   isSame(a, b) || (isSame(a, { ...b, to: a.to }) && !table[a.to]?.length && !table[b.to]?.length && a.to.slice(0, -1) === b.to.slice(0, -1))
@@ -98,6 +101,10 @@ export class Game {
   private counted = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private searching: ReturnType<typeof setTimeout> | undefined
+  /** Milliseconds played so far in this game. Null: it began before there was a clock. */
+  private spent: number | null = 0
+  /** When the clock was last looked at. */
+  private looked = 0
 
   /**
    * The way the hints are leading along: without it, the next hint would undo the detour that the last one began.
@@ -134,7 +141,10 @@ export class Game {
 
   private loadAny(): GameState {
     const saved = this.saves.challenge()
-    return saved?.running ? { ...this.load(saved.game), ...this.asChallenge(saved) } : this.load()
+    if (!saved?.running) return this.load()
+    const state = { ...this.load(saved.game), ...this.asChallenge(saved) }
+    this.spent = saved.time
+    return state
   }
 
   /** What a challenge changes about the state of its game. It counts like a deal played before: no points, no statistics. */
@@ -148,12 +158,18 @@ export class Game {
     }
   }
 
+  /** Where the piles lie for this player. */
+  get board(): Board {
+    return handed(this.kind.board, this.state.settings.leftHanded)
+  }
+
   private load(game = this.saves.lastGame()): GameState {
     const kind = kindOf(game)
     const settings = this.saves.settings(game)
     const record = this.saves.record(game) ?? EMPTY_RECORD
     const saved = this.saves.game(game)
     this.counted = saved?.counted ?? false
+    this.spent = saved ? saved.time : 0
     this.way = null
     const next = saved
       ? { deal: saved.deal, level: saved.level ?? kind.levelOf(saved.deal, saved.mode), again: saved.again }
@@ -193,10 +209,10 @@ export class Game {
     clearTimeout(this.searching)
     const left = this.saves.challenge()
     if (left?.running) this.saves.keepChallenge(left.session.played.length ? { ...left, running: false } : null)
-    const { settings: { language, music, volume, sounds }, cannotSave } = this.state
+    const { settings: { mode: _mode, level: _level, solvable: _solvable, taught: _taught, ...shared }, cannotSave } = this.state
     const next = this.load(game)
     // Where nothing can be saved, what was set must not be forgotten.
-    const settings = { ...next.settings, language, music, volume, sounds }
+    const settings = { ...next.settings, ...shared }
     this.saves.keepSettings(game, settings)
     this.set({ ...next, settings, cannotSave })
     this.lookForAWayOn()
@@ -216,15 +232,16 @@ export class Game {
     if (!challenge) return
     const saved = this.saves.challenge()
     if (!anew && saved?.day === day && saved.game === game) return this.play({ ...saved, running: true }, 0)
-    this.play({ game, day, session: begin(kindOf(game).deal(challenge.deal, challenge.mode)), running: true, told: false }, this.state.dealt + 1)
+    this.play({ game, day, session: begin(kindOf(game).deal(challenge.deal, challenge.mode)), running: true, told: false, time: 0 }, this.state.dealt + 1)
   }
 
   private play(saved: SavedChallenge, dealt: number) {
     clearTimeout(this.timer)
     clearTimeout(this.searching)
-    const { settings: { language, music, volume, sounds }, cannotSave } = this.state
+    const { settings: { mode: _mode, level: _level, solvable: _solvable, taught: _taught, ...shared }, cannotSave } = this.state
     const next = this.load(saved.game)
-    this.set({ ...next, settings: { ...next.settings, language, music, volume, sounds }, cannotSave, ...this.asChallenge(saved), dealt })
+    this.spent = saved.time
+    this.set({ ...next, settings: { ...next.settings, ...shared }, cannotSave, ...this.asChallenge(saved), dealt })
     this.lookForAWayOn()
   }
 
@@ -304,12 +321,36 @@ export class Game {
   private keep() {
     const { game, lesson, challenge, deal, mode, session, phase, level, solvable, again } = this.state
     if (!this.awake || lesson) return
-    if (challenge) return this.saves.keepChallenge(phase === 'won' ? null : { game, day: challenge.day, session, running: true, told: challenge.told })
-    this.saves.keepGame(game, phase === 'won' || phase === 'over' ? null : { deal, mode, session, level, solvable, again, counted: this.counted })
+    if (challenge) return this.saves.keepChallenge(phase === 'won' ? null : { game, day: challenge.day, session, running: true, told: challenge.told, time: this.spent ?? 0 })
+    this.saves.keepGame(game, phase === 'won' || phase === 'over' ? null : { deal, mode, session, level, solvable, again, counted: this.counted, time: this.spent })
+  }
+
+  /** How long this game has been played, in milliseconds. Null if nobody knows, because it began before there was a clock. */
+  get time(): number | null {
+    return this.spent
+  }
+  /** Lets the clock run on from now. */
+  wakeClock() {
+    this.looked = this.needs.now()
+  }
+  /** Called about once a second while somebody can play. The clock starts with the first move. */
+  tick() {
+    const { phase, session, lesson } = this.state
+    const now = this.needs.now()
+    const gone = now - this.looked
+    this.looked = now
+    if (this.spent === null || lesson || !session.played.length || (phase !== 'playing' && phase !== 'resolving')) return
+    if (gone > 0 && gone < LONGEST_LOOK) this.spent += gone
+  }
+  /** The player turns away: keeps the time so far. */
+  rest() {
+    this.tick()
+    this.keep()
   }
 
   /** Puts a changed session in place, with all that follows from it. */
   private follow(session: Session, phase: GameState['phase'] = 'playing') {
+    this.tick()
     let { record } = this.state
     const { kind } = this
     const { game, lesson, deal, mode, level, solvable, again } = this.state
@@ -412,6 +453,16 @@ export class Game {
     if ((this.state.phase === 'playing' || this.state.phase === 'resolving') && canUndo(this.state.session)) this.follow(undo(this.state.session))
   }
 
+  /** Takes back every move. It is still the same game, and all of it can be played again with Redo. */
+  startOver() {
+    this.way = null
+    clearTimeout(this.timer)
+    let { session } = this.state
+    if ((this.state.phase !== 'playing' && this.state.phase !== 'resolving') || !canUndo(session)) return
+    while (canUndo(session)) session = undo(session)
+    this.follow(session)
+  }
+
   redo() {
     this.way = null
     if (this.state.phase === 'playing' && canRedo(this.state.session)) this.follow(redo(this.state.session))
@@ -456,6 +507,7 @@ export class Game {
   private begin(next: Pick<GameState, 'deal' | 'mode' | 'level' | 'solvable' | 'again'>) {
     clearTimeout(this.timer)
     this.counted = false
+    this.spent = 0
     this.way = null
     const session = begin(this.kind.deal(next.deal, next.mode))
     const offer = this.kind.finish(session.table, next.mode)
