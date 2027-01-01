@@ -32,7 +32,8 @@ Tablets and desktops keep today's table. No switch in the menu. [C]
 - **The header grows, the picture moves down.** Value and house sign become about twice as large and share one line. Tower and figure
   stay whole, a little smaller, below it. Same colors, same drawing code. [C]
 - Red keeps its zigzag edge and black its straight one, so they differ without color vision too.
-- Strips in a column become taller, so that the whole header shows. Upright there is room for that.
+- Strips in a column become taller, so that the whole header shows. Upright there is room for more: a covered card shows 0.6 card widths
+  of itself (28 pixels in FreeCell, 11 before), and a long column closes up to 0.41, where the header is still whole.
 - Cards move closer together, and the table uses the full width. What makes room is the gap, not the card.
 
 ## Upright
@@ -104,6 +105,18 @@ Tablets and desktops keep today's table. No switch in the menu. [C]
 
 An icon on the home screen, without the browser's bars, and playing offline: it would fit well as the next small round. Also an app
 store, vibration, and a layout of its own for tablets.
+
+## Checked against Lyra's review
+
+Chris asked to check the proposals in `/SWE/Liberty Solitaire/06-Review-and-Next-Games.md` (Kumbu) rather than take them blindly.
+
+| Proposal [P] | Taken? |
+|---|---|
+| Open the columns further, 0.5 card widths or more | **Yes, 0.6.** The draft had 0.48, which was only as much as the header needs. More helps the finger. On its side there is no height for it: 0.36. |
+| Value and sign about half as large again | **Yes, and further:** about twice as large. Half as large again would leave Spider at 11 pixels, which is still small. |
+| Narrower gaps and margins | **Yes**, as planned. |
+| Title cut off, "Systemsprache" too wide | **Yes**, as planned. |
+| On its side the cards are sized for the longest possible column | **Solved**, as planned: bars at the sides, and the last card of a very long column may run out at the bottom. |
 
 ## Decided by Chris
 

@@ -24,7 +24,7 @@ interface Measures {
 const MEASURES: Readonly<Record<View, Measures>> = {
   table: { gap: 0.16, margin: 0.25, betweenRows: 0.22, fan: 0.36, up: { wide: 0.26, tight: 0.19 }, down: { wide: 0.1, tight: 0.035 }, last: HEIGHT + 0.08, header: 47 },
   // Width is scarce, height is not.
-  upright: { gap: 0.05, margin: 0.06, betweenRows: 0.14, fan: 0.42, up: { wide: 0.48, tight: 0.41 }, down: { wide: 0.1, tight: 0.035 }, last: HEIGHT + 0.08, header: 82 },
+  upright: { gap: 0.05, margin: 0.06, betweenRows: 0.14, fan: 0.42, up: { wide: 0.6, tight: 0.41 }, down: { wide: 0.16, tight: 0.035 }, last: HEIGHT + 0.08, header: 82 },
   // Height is scarce. A column hardly ever gets so long that its last card runs out of the picture.
   sideways: { gap: 0.04, margin: 0.04, betweenRows: 0.1, fan: 0.36, up: { wide: 0.36, tight: 0.31 }, down: { wide: 0.08, tight: 0.035 }, last: 0.42, header: 64 },
 }
