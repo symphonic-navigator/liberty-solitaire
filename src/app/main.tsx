@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { Cursor } from './cursor'
-import { pickDeal } from './deals'
 import { Game } from './game'
+import { kindOf } from './games'
 import { Jukebox } from './jukebox'
 import { cuesOf } from './sound/cues'
 import { Sounds } from './sound/player'
@@ -13,7 +13,7 @@ const chance = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32
 
 const game = new Game({
   storage: { get: (key) => localStorage.getItem(key), set: (key, value) => localStorage.setItem(key, value) },
-  nextDeal: (choice, seen) => pickDeal(choice, seen, chance),
+  nextDeal: (choice, seen) => kindOf(choice.game).pick(choice, seen, chance),
   now: () => Date.now(),
 }, false)
 

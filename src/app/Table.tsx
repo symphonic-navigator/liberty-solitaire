@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { PALETTE, sign } from '../art/art-deco/cards'
-import type { Card, Move, Table as Cards } from '../engine/table'
-import { COLUMNS, HOUSES } from '../rules/klondike/rules'
+import type { Card, House, Move, Table as Cards } from '../engine/table'
 import { Back, Front } from './CardView'
 import type { CursorState } from './cursor'
 import type { Game, GameState } from './game'
+import { kindOf } from './games'
+import type { Board } from './games/kind'
 import { cardName, say, type Texts } from './languages'
 import { layOut, type Layout, type Place } from './layout'
 import { at, calm, DEAL_TRAVEL, dealDelay, lightUp, settle, travel, turn } from './motion'
@@ -26,11 +27,11 @@ interface Shown extends Place {
   readonly faceUp: boolean
 }
 
-const isFoundation = (pile: string) => (HOUSES as readonly string[]).includes(pile)
-
 /** `delay`: how long a new deal waits, in milliseconds, until the doors show the table. */
 export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; state: GameState; cursor: CursorState; sounds: Sounds; t: Texts; delay: number }) {
   const { table } = state.session
+  const kind = kindOf(state.game)
+  const { board } = kind
   const box = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<number, HTMLElement>())
   const shown = useRef(new Map<number, Shown>())
@@ -39,7 +40,7 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
   const lastTap = useRef({ id: -1, time: 0 })
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [target, setTarget] = useState<string | null>(null)
-  const layout = layOut(table, size.width, size.height)
+  const layout = layOut(board, table, size.width, size.height)
   const hint = state.hint === 'none' ? null : state.hint
   const draws = hint && (hint.from === 'stock' || hint.to === 'stock')
   const hinted = hint && !draws ? table[hint.from]!.slice(-hint.count) : []
@@ -47,7 +48,7 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
   const hand = spot && cursor.held
   const aim = target ?? hand?.to ?? (draws ? 'stock' : hint?.to)
   const under = spot?.count ? table[spot.pile]!.slice(-spot.count) : []
-  const places = hand ? hover(under, hand.to, table, layout, size.height) : layout.cards
+  const places = hand ? hover(board, under, hand.to, table, layout, size.height) : layout.cards
 
   useLayoutEffect(() => {
     const measure = () => setSize({ width: box.current!.clientWidth, height: box.current!.clientHeight })
@@ -65,7 +66,7 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
     const fresh = state.dealt !== last.dealt
     lastDeal.current = { dealt: state.dealt, ...size }
     if (resized || fresh || [...places].some(([id, p]) => differs(shown.current.get(id), p))) settle(box.current!)
-    const order = fresh ? dealOrder(state) : null
+    const order = fresh ? dealOrder(board, table) : null
     if (order) sounds.play(dealSounds(order.length, delay))
     for (const [pile, cards] of Object.entries(table)) {
       for (const card of cards) {
@@ -79,12 +80,12 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
         if (order) {
           const i = order.indexOf(card.id)
           if (i < 0) continue
-          travel(element, { ...layout.piles.stock!, z: 0 }, { ...place, z: i }, delay + dealDelay(i), DEAL_TRAVEL)
+          travel(element, { ...source(layout, size.width), z: 0 }, { ...place, z: i }, delay + dealDelay(i), DEAL_TRAVEL)
           if (card.faceUp) turn(element, true, delay + dealDelay(i) + DEAL_TRAVEL / 2)
         } else if (before && !resized) {
           travel(element, before, place)
           if (before.faceUp !== card.faceUp) turn(element, card.faceUp)
-          if (isFoundation(pile) && places === layout.cards && differs(before, place)) lightUp(element)
+          if (board.homes.includes(pile) && places === layout.cards && differs(before, place)) lightUp(element)
         }
       }
     }
@@ -135,8 +136,8 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
     const time = e.timeStamp
     const twice = lastTap.current.id === card.id && time - lastTap.current.time < DOUBLE
     lastTap.current = twice ? { id: -1, time: 0 } : { id: card.id, time }
-    if (twice && cards.length === 1 && game.sendHome(pile)) return
-    if (!canTake(pile, cards) || state.phase !== 'playing') return
+    if (twice && game.quickMove(pile, cards.length)) return
+    if (!kind.canTake(table, pile, cards.length) || state.phase !== 'playing') return
     settle(box.current!)
     sounds.stopDealing()
     box.current!.setPointerCapture(e.pointerId)
@@ -170,9 +171,9 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
 
   const first = under[0] && places.get(under[0].id)
   const frame = spot && { ...(first ?? layout.piles.stock!), long: first ? places.get(under.at(-1)!.id)!.y - first.y : 0 }
-  const words = spot && [under[0] && cardName(t, under[0]), pileName(t, hand ? hand.to : spot.pile)].filter(Boolean).join(', ')
+  const words = spot && [under[0] && cardName(t, under[0]), pileName(t, board, hand ? hand.to : spot.pile)].filter(Boolean).join(', ')
   const piles = Object.entries(layout.piles)
-  const byId = Object.entries(table).flatMap(([pile, cards]) => cards.map((card, i) => ({ pile, card, top: i === cards.length - 1 })))
+  const byId = Object.entries(table).flatMap(([pile, cards]) => cards.map((card, i) => ({ pile, card, count: cards.length - i })))
   byId.sort((a, b) => a.card.id - b.card.id)
   const side = { width: layout.cardWidth, height: layout.cardHeight }
 
@@ -187,16 +188,16 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
       data-testid="table"
     >
       {piles.map(([pile, place]) => (
-        <Slot key={pile} pile={pile} t={t} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
+        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
       ))}
-      {byId.map(({ pile, card, top }) => (
+      {byId.map(({ pile, card, count }) => (
         <div
           key={card.id}
           ref={(element) => {
             if (element) elements.current.set(card.id, element)
             return () => void elements.current.delete(card.id)
           }}
-          className={`card ${card.faceUp && canTake(pile, top ? [card] : [card, card]) ? 'can-take' : ''} ${pile === 'stock' ? 'cursor-pointer' : ''} ${hinted.includes(card) ? 'hinted' : ''} ${hand && under.includes(card) ? 'held' : ''}`}
+          className={`card ${card.faceUp && kind.canTake(table, pile, count) ? 'can-take' : ''} ${pile === 'stock' ? 'cursor-pointer' : ''} ${hinted.includes(card) ? 'hinted' : ''} ${hand && under.includes(card) ? 'held' : ''}`}
           style={side}
           data-card={card.id}
           data-pile={pile}
@@ -225,9 +226,9 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
 }
 
 /** Cards in the hand lie a little askew over their goal, so that what is below can still be read. */
-function hover(cards: readonly Card[], to: string, table: Cards, layout: Layout, height: number): ReadonlyMap<number, Place> {
+function hover(board: Board, cards: readonly Card[], to: string, table: Cards, layout: Layout, height: number): ReadonlyMap<number, Place> {
   const goal = litPlace(to, table[to]!, layout)
-  const onColumn = !isFoundation(to) && table[to]!.length > 0
+  const onColumn = board.columns.includes(to) && table[to]!.length > 0
   const home = cards.map((c) => layout.cards.get(c.id)!)
   const long = home.at(-1)!.y - home[0]!.y
   const x = goal.x + layout.cardWidth * 0.1
@@ -237,12 +238,17 @@ function hover(cards: readonly Card[], to: string, table: Cards, layout: Layout,
   return places
 }
 
-function pileName(t: Texts, pile: string): string {
-  const house = HOUSES.find((h) => h === pile)
-  const column = (COLUMNS as readonly string[]).indexOf(pile) + 1
-  if (house) return say(t.foundation, { house: t.houses[house] })
-  return column ? say(t.column, { n: column }) : pile === 'stock' ? t.stock : t.waste
+const isHouse = (pile: string): pile is House => pile in PALETTE && pile !== 'back'
+
+function pileName(t: Texts, { columns, homes }: Board, pile: string): string {
+  if (isHouse(pile)) return say(t.foundation, { house: t.houses[pile] })
+  if (columns.includes(pile)) return say(t.column, { n: columns.indexOf(pile) + 1 })
+  if (homes.includes(pile)) return say(t.tower, { n: homes.indexOf(pile) + 1 })
+  return pile === 'stock' ? t.stock : pile === 'waste' ? t.waste : say(t.cell, { n: pile.slice(4) })
 }
+
+/** Where the cards come from when they are dealt: the stock, or from above the table where there is none. */
+const source = ({ piles, cardWidth, cardHeight }: Layout, width: number) => piles.stock ?? { x: (width - cardWidth) / 2, y: -cardHeight }
 
 const differs = (a: Place | undefined, b: Place) => !a || a.x !== b.x || a.y !== b.y
 
@@ -257,10 +263,6 @@ function pileAt(table: Cards, layout: Layout, x: number, y: number): { pile: str
   return null
 }
 
-/** Only the top card, except in a column, where a run may come along. Whether it may land is for the rules. */
-const canTake = (pile: string, cards: readonly Card[]) =>
-  pile !== 'stock' && cards.every((c) => c.faceUp) && (cards.length === 1 || (COLUMNS as readonly string[]).includes(pile))
-
 /** One tick for each card that comes down. Without motion they are all there at once. */
 const dealSounds = (cards: number, delay: number): Cue[] =>
   calm() ? [{ sound: 'riffle' }] : Array.from({ length: cards }, (_, i) => ({
@@ -268,14 +270,9 @@ const dealSounds = (cards: number, delay: number): Cue[] =>
   }))
 
 /** Row by row, as cards are dealt by hand. */
-function dealOrder({ session }: GameState): number[] {
-  const order: number[] = []
-  for (let row = 0; row < COLUMNS.length; row++)
-    for (const column of COLUMNS) {
-      const card = session.table[column]![row]
-      if (card) order.push(card.id)
-    }
-  return order
+function dealOrder({ columns }: Board, table: Cards): number[] {
+  const longest = Math.max(...columns.map((column) => table[column]!.length))
+  return Array.from({ length: longest }, (_, row) => columns.flatMap((column) => table[column]![row]?.id ?? [])).flat()
 }
 
 /** Of all piles that may take the held cards, the one they cover most. Any foundation stands for the right one. */
@@ -283,6 +280,7 @@ function targetOf(hand: Held, layout: Layout, shown: Map<number, Shown>, game: G
   const { cardWidth: w, cardHeight: h } = layout
   const { x, y } = shown.get(hand.cards[0]!.id)!
   const { table } = game.state.session
+  const { homes } = game.kind.board
   const cover = (pile: string) => {
     const place = litPlace(pile, table[pile]!.filter((c) => !hand.cards.includes(c)), layout)
     return Math.max(0, w - Math.abs(x - place.x)) * Math.max(0, h - Math.abs(y - place.y))
@@ -292,7 +290,7 @@ function targetOf(hand: Held, layout: Layout, shown: Map<number, Shown>, game: G
   for (const pile of Object.keys(layout.piles)) {
     const move = { from: hand.from, to: pile, count: hand.cards.length }
     if (!game.steps(move)) continue
-    const covered = isFoundation(pile) ? Math.max(...HOUSES.map(cover)) : cover(pile)
+    const covered = homes.includes(pile) ? Math.max(...homes.map(cover)) : cover(pile)
     if (covered > most) [best, most] = [move, covered]
   }
   return best
@@ -307,7 +305,7 @@ function litPlace(pile: string, cards: readonly Card[], layout: Layout) {
 
 interface SlotProps {
   pile: string
-  t: Texts
+  name: string
   lit: boolean
   /** The held card may go here as well. */
   open: boolean
@@ -316,15 +314,15 @@ interface SlotProps {
   place: { x: number; y: number }
 }
 
-function Slot({ pile, t, lit, open, empty, size, place }: SlotProps) {
-  const house = HOUSES.find((h) => h === pile)
+function Slot({ pile, name, lit, open, empty, size, place }: SlotProps) {
+  const house = isHouse(pile) ? pile : undefined
   const marked = lit || open
   return (
     <div
       className={`absolute left-0 top-0 rounded-[5%/3.4%] border-2 ${lit ? 'border-petrol shadow-[0_0_0_5px_#96e6da]' : open ? 'border-petrol/70 shadow-[0_0_12px_2px_#96e6da88]' : 'border-bronze/70'} ${pile === 'stock' ? 'cursor-pointer' : ''}`}
       style={{ ...size, transform: at(place), zIndex: marked ? 900 : 0, background: 'none', pointerEvents: marked ? 'none' : 'auto' }}
       role="group"
-      aria-label={pileName(t, pile)}
+      aria-label={name}
       data-slot={pile}
     >
       {(!marked || empty) && (

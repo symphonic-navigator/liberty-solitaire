@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { verdictOf } from '../src/app/deals'
+import { klondikeDeals } from '../src/app/deals/klondike'
+import { klondikeKind as kind } from '../src/app/games/klondike'
 import { Game, gainOf, type Storage } from '../src/app/game'
 import { pointsFor, scoreOf, solvableOf } from '../src/app/record'
 import type { Move } from '../src/engine/table'
@@ -20,26 +21,26 @@ afterEach(() => void vi.useRealTimers())
 
 describe('score', () => {
   it('pays more for harder levels, and double for draw 3', () => {
-    expect((['easy', 'medium', 'hard'] as const).map((level) => [pointsFor(1, level), pointsFor(3, level)])).toEqual([[1000, 2000], [1500, 3000], [2500, 5000]])
+    expect((['easy', 'medium', 'hard'] as const).map((level) => [pointsFor(kind, 1, level), pointsFor(kind, 3, level)])).toEqual([[1000, 2000], [1500, 3000], [2500, 5000]])
   })
   it('never pays less than before there were levels', () => {
-    expect([pointsFor(1), pointsFor(3)]).toEqual([1000, 2000])
+    expect([pointsFor(kind, 1), pointsFor(kind, 3)]).toEqual([1000, 2000])
   })
   it('pays nothing under "solvable deals only", but knows what it was worth', () => {
-    const wins = [{ deal: 1, draw: 1, at: 0, level: 'hard', solvable: true }, { deal: 2, draw: 1, at: 0, level: 'easy' }] as const
-    expect(scoreOf(wins)).toBe(1000)
-    expect(solvableOf(wins)).toEqual({ won: 1, worth: 2500 })
+    const wins = [{ deal: 1, mode: 1, at: 0, level: 'hard', solvable: true }, { deal: 2, mode: 1, at: 0, level: 'easy' }] as const
+    expect(scoreOf(kind, wins)).toBe(1000)
+    expect(solvableOf(kind, wins)).toEqual({ won: 1, worth: 2500 })
   })
   it('counts the same deal with the same draw mode once', () => {
     const at = 0
-    expect(scoreOf([{ deal: 1, draw: 1, at }, { deal: 1, draw: 1, at }, { deal: 1, draw: 3, at }, { deal: 2, draw: 1, at }])).toBe(4000)
+    expect(scoreOf(kind, [{ deal: 1, mode: 1, at }, { deal: 1, mode: 1, at }, { deal: 1, mode: 3, at }, { deal: 2, mode: 1, at }])).toBe(4000)
   })
 })
 
 describe('a game', () => {
   it('opens on a new draw 1 deal', () => {
-    const { deal, draw, phase } = start().state
-    expect({ deal, draw, phase }).toEqual({ deal: won.deal, draw: 1, phase: 'playing' })
+    const { deal, mode, phase } = start().state
+    expect({ deal, mode, phase }).toEqual({ deal: won.deal, mode: 1, phase: 'playing' })
   })
   it('refuses an illegal move and changes nothing', () => {
     const game = start()
@@ -62,7 +63,7 @@ describe('a game', () => {
     expect(game.state.phase).toBe('resolving')
     vi.runAllTimers()
     expect(game.state.phase).toBe('won')
-    expect(scoreOf(game.state.record.wins)).toBe(1000)
+    expect(scoreOf(kind, game.state.record.wins)).toBe(1000)
     expect(game.state.record).toMatchObject({ played: 1, won: 1 })
   })
   it('a second press skips to the win', () => {
@@ -108,10 +109,10 @@ describe('a game', () => {
   })
   it('takes a new draw mode for the next deal only', () => {
     const game = start()
-    game.change({ draw: 3 })
-    expect(game.state.draw).toBe(1)
+    game.change({ mode: 3 })
+    expect(game.state.mode).toBe(1)
     game.newDeal()
-    expect(game.state.draw).toBe(3)
+    expect(game.state.mode).toBe(3)
   })
 })
 
@@ -130,18 +131,18 @@ describe('saving', () => {
   it('keeps score, statistics and settings', () => {
     const storage = memory()
     const game = start(storage)
-    game.change({ draw: 3, language: 'it' })
+    game.change({ mode: 3, language: 'it' })
     win(game)
     const again = start(storage)
     expect(again.state.record).toEqual(game.state.record)
-    expect(again.state.settings).toEqual({ draw: 3, level: 'easy', solvable: false, language: 'it', music: true, volume: 0.6, sounds: 0.6 })
+    expect(again.state.settings).toEqual({ mode: 3, level: 'easy', solvable: false, taught: false, language: 'it', music: true, volume: 0.6, sounds: 0.6 })
   })
   it('deals anew after a won game, without paying twice', () => {
     const storage = memory()
     win(start(storage))
     const again = start(storage, [5])
     expect([again.state.deal, again.state.phase]).toEqual([5, 'playing'])
-    expect(scoreOf(again.state.record.wins)).toBe(1000)
+    expect(scoreOf(kind, again.state.record.wins)).toBe(1000)
   })
   it.each([
     ['no JSON', '{{{'],
@@ -169,7 +170,7 @@ describe('saving', () => {
     win(one)
     two.newDeal()
     two.draw()
-    expect(scoreOf(two.state.record.wins)).toBe(1000)
+    expect(scoreOf(kind, two.state.record.wins)).toBe(1000)
   })
 })
 
@@ -187,10 +188,10 @@ describe('lost games', () => {
   })
   it('are recognised with every card face up, when the stock is blocked in draw 3', () => {
     const storage = memory()
-    start(storage).change({ draw: 3 })
+    start(storage).change({ mode: 3 })
     const game = start(storage, [BLOCKED_DEAL])
     game.newDeal()
-    expect([game.state.deal, game.state.draw]).toEqual([BLOCKED_DEAL, 3])
+    expect([game.state.deal, game.state.mode]).toEqual([BLOCKED_DEAL, 3])
     const { moves, table } = playByHints(BLOCKED_DEAL, 3)
     expect(Object.entries(table).every(([pile, cards]) => !pile.startsWith('column') || cards.every((c) => c.faceUp))).toBe(true)
     for (const move of moves) game.move(move)
@@ -223,18 +224,18 @@ describe('levels', () => {
   it('keeps the level of a game, whatever is set for the next one', () => {
     const storage = memory()
     const game = start(storage)
-    game.change({ level: 'hard', draw: 3 })
+    game.change({ level: 'hard', mode: 3 })
     expect([game.state.level, gainOf(game.state)]).toEqual(['easy', 1000])
     game.newDeal()
     expect([game.state.level, gainOf(game.state)]).toEqual(['hard', 5000])
-    expect(start(storage).state).toMatchObject({ level: 'hard', draw: 3 })
+    expect(start(storage).state).toMatchObject({ level: 'hard', mode: 3 })
   })
   it('counts games under "solvable deals only" apart and without points', () => {
     const solvable = new Game({ storage: memory({ 'liberty-solitaire/settings': '{"solvable":true}' }), nextDeal: () => ({ deal: won.deal, level: 'hard', again: false }), now: () => 1 })
     win(solvable)
     expect(solvable.state.record).toMatchObject({ played: 0, won: 0, solvablePlayed: 1 })
-    expect(scoreOf(solvable.state.record.wins)).toBe(0)
-    expect(solvableOf(solvable.state.record.wins)).toEqual({ won: 1, worth: 2500 })
+    expect(scoreOf(kind, solvable.state.record.wins)).toBe(0)
+    expect(solvableOf(kind, solvable.state.record.wins)).toEqual({ won: 1, worth: 2500 })
   })
   it('remembers which deals were begun, not which were only dealt', () => {
     const game = start()
@@ -246,11 +247,11 @@ describe('levels', () => {
     const wins = Array.from({ length: 12 }, (_, i) => ({ deal: i + 1, draw: 1, at: 0 }))
     const storage = memory({ 'liberty-solitaire/record': JSON.stringify({ played: 20, won: 12, wins }) })
     const game = start(storage)
-    expect(scoreOf(game.state.record.wins)).toBe(12_000)
+    expect(scoreOf(kind, game.state.record.wins)).toBe(12_000)
     vi.runAllTimers()
     expect(game.state.record).toMatchObject({ played: 20, won: 12 })
     expect(game.state.record.wins.every((w) => w.level)).toBe(true)
-    expect(scoreOf(game.state.record.wins)).toBeGreaterThan(12_000)
+    expect(scoreOf(kind, game.state.record.wins)).toBeGreaterThan(12_000)
     expect(start(storage).state.record).toEqual(game.state.record)
   })
   it('takes up a game from before there were levels', () => {
@@ -271,12 +272,12 @@ describe('giving up', () => {
   }
   const UNKNOWN_TO_THE_LIST = 4_000_000_000
   it('tells the truth about a deal from the list at once', () => {
-    const listed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((deal) => verdictOf(deal, 1))
+    const listed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((deal) => klondikeDeals.verdictOf(deal, 1))
     expect(listed.length).toBeGreaterThan(0)
-    for (const deal of listed) expect(truthOf(deal)).toBe(verdictOf(deal, 1))
+    for (const deal of listed) expect(truthOf(deal)).toBe(klondikeDeals.verdictOf(deal, 1))
   })
   it('asks the solver about any other deal', () => {
-    expect(verdictOf(UNKNOWN_TO_THE_LIST, 1)).toBeNull()
+    expect(klondikeDeals.verdictOf(UNKNOWN_TO_THE_LIST, 1)).toBeNull()
     expect(truthOf(UNKNOWN_TO_THE_LIST)).toBe('yes')
   })
   it('ends the game: no more moves, no undo, and it does not come back', () => {

@@ -27,7 +27,7 @@ describe('the order of the songs', () => {
 
 describe('the volume of the sounds', () => {
   const read = (settings: object | null) =>
-    new Saves({ get: () => settings && JSON.stringify(settings), set: () => {} }).settings().sounds
+    new Saves({ get: () => settings && JSON.stringify(settings), set: () => {} }).settings('klondike').sounds
   it('is on at first, unless somebody had switched the music off', () => {
     expect(read(null)).toBe(0.6)
     expect(read({ music: true, volume: 0.2 })).toBe(0.6)

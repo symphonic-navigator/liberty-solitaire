@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { HOUSES } from '../rules/klondike/rules'
-import { gainOf, type GameState } from './game'
+import { gainOf, totalOf, type GameState } from './game'
+import { kindOf } from './games'
 import type { Jukebox } from './jukebox'
 import { say, type Texts } from './languages'
-import { drawLaunch, FIRST_IGNITION, igniteAt, LAUNCH_LENGTH } from './launch'
+import { drawLaunch, FIRST_IGNITION, igniteAt, launchLength } from './launch'
 import { calm } from './motion'
-import { pointsFor, scoreOf } from './record'
+import { pointsFor } from './record'
 import { Score } from './Score'
 import { Key, type Shown } from './Key'
 import type { Sounds } from './sound/player'
@@ -25,6 +25,7 @@ export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Pr
   const [counted, setCounted] = useState(false)
   const { wins } = state.record
   const gain = gainOf(state)
+  const kind = kindOf(state.game)
   const points = (n: number) => say(t.points, { points: n.toLocaleString(language) })
 
   useEffect(() => jukebox.launch(done ? 0 : LANDING + FIRST_IGNITION), [])
@@ -37,9 +38,11 @@ export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Pr
   }, [done])
 
   useEffect(() => {
-    const cards = HOUSES.map((house) => document.querySelector(`[data-slot=${house}]`)!.getBoundingClientRect())
+    const houses = kind.towers(state.session.table)
+    const length = launchLength(houses.length)
+    const cards = kind.board.homes.map((home) => document.querySelector(`[data-slot=${home}]`)!.getBoundingClientRect())
     const c = canvas.current!.getContext('2d')!
-    if (done) time.current = Math.max(time.current, LAUNCH_LENGTH)
+    if (done) time.current = Math.max(time.current, length)
     let last = performance.now()
     const still = calm()
     let frame = 0
@@ -61,12 +64,12 @@ export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Pr
         canvas.current!.height = Math.round(h * density)
       }
       c.setTransform(density, 0, 0, density, 0, 0)
-      if (time.current >= 0) drawLaunch(c, still ? LAUNCH_LENGTH : time.current, w, h, cards)
-      if (!done && burning < HOUSES.length && time.current >= igniteAt(burning)) {
+      if (time.current >= 0) drawLaunch(c, still ? length : time.current, w, h, houses, cards)
+      if (!done && burning < houses.length && time.current >= igniteAt(burning, houses.length)) {
         burning++
         sounds.play([{ sound: 'rocket', gain: since === null ? 1 : 0.5 }])
       }
-      if (!done && time.current >= LAUNCH_LENGTH) setDone(true)
+      if (!done && time.current >= length) setDone(true)
       if (!still) frame = requestAnimationFrame(draw)
     }
     draw(last)
@@ -103,12 +106,12 @@ export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Pr
       {done && (
         <div className="framed relative mx-4 mt-[30vh] px-8 py-7 text-center sm:px-14" role="alertdialog" aria-label={t.wonTitle}>
           <h2 className="font-title text-4xl text-gold sm:text-6xl">{t.wonTitle}</h2>
-          <p className="mt-3 text-lg">{t.wonText}</p>
+          <p className="mt-3 text-lg">{t[kind.board.homes.length > 4 ? 'wonTextEight' : 'wonText']}</p>
           {gain
             ? <p className="my-3 font-title text-3xl text-gold">+{points(gain)}</p>
-            : <p className="mx-auto my-3 max-w-md text-gold">{state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(state.draw, state.level)) })}</p>}
+            : <p className="mx-auto my-3 max-w-md text-gold">{state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(kind, state.mode, state.level)) })}</p>}
           <div className="mb-5 flex justify-center">
-            <Score value={scoreOf(counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />
+            <Score value={totalOf(state, counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />
           </div>
           <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}<Key shown={symbols} command="press" /></button>
         </div>
