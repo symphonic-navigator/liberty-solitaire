@@ -3,7 +3,7 @@ import type { Move } from '../engine/table'
 import { resolve } from '../rules/klondike/resolve'
 import { klondike, type Draw } from '../rules/klondike/rules'
 import { easeOf, suggest } from '../solver/player'
-import { searchReveal } from '../solver/reveal'
+import { searchWayOn } from '../solver/reveal'
 import { searchWin } from '../solver/solve'
 import { levelOf, verdictOf, type Choice, type Dealt, type Level } from './deals'
 import { EMPTY_RECORD, pointsFor, type GameRecord, type Win } from './record'
@@ -27,7 +27,7 @@ export interface GameState {
   readonly hint: Move | 'none' | null
   /** The rest of the game, when no decision is left in it. */
   readonly offer: readonly Move[] | null
-  /** No sequence of moves can turn over another card. */
+  /** No sequence of moves can turn over another card or, with every card face up, win. */
   readonly lost: boolean
   readonly record: GameRecord
   readonly settings: Settings
@@ -192,7 +192,7 @@ export class Game {
       if (this.state.lost) this.set({ lost: false })
       return
     }
-    this.search(searchReveal(this.state.session.table, this.options, MOST_POSITIONS), REST, (answer) => {
+    this.search(searchWayOn(this.state.session.table, this.options, MOST_POSITIONS), REST, (answer) => {
       if (this.state.lost !== (answer === 'no')) this.set({ lost: answer === 'no' })
     })
   }

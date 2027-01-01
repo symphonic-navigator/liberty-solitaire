@@ -28,6 +28,7 @@ const es: Texts = {
   source: 'Código fuente en GitHub',
   lostTitle: 'Se apagan las luces.',
   lostText: 'Esta partida está perdida: ningún movimiento puede destapar otra carta. Puedes deshacer e intentarlo de otra forma.',
+  lostTextOpen: 'Esta partida está perdida: todas las cartas están destapadas, pero ya no pueden llegar todas a casa. Puedes deshacer e intentarlo de otra forma.',
   wonTitle: '¡Despegue!',
   wonText: 'Cuatro torres, y el cielo es tuyo.',
   hint: 'Pista',

@@ -11,7 +11,9 @@ games. Builds on the [first round](2027-01-01-first-playable-klondike.md). Marks
 - It must never end a game that could still be won, nor trap the player. [D] So: [C]
   - Winning needs every card face up, so "no card can be turned over any more" proves the loss.
   - If the search reaches its limit first, the game says nothing. It never guesses.
-  - With no face-down card left, nothing is called lost.
+  - With no face-down card left, a game counts as lost when it can't be won any more. In draw 3 the stock can still be blocked
+    then. (Until 2027-01-01 nothing was called lost there, and Chris met a stuck game without a message.) This gives nothing
+    away, as no card is hidden any more.
   - The message locks nothing. Undo, playing on and a new game all stay possible; after an undo the game looks again.
 - Silence does not mean that a game can be won. Only the full solver of a later round can know that.
 - When a game is lost, the windows in the towers go dark, and a message says so. An undo lights them again. [C]

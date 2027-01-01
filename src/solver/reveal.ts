@@ -1,5 +1,6 @@
 import type { Table } from '../engine/table'
 import { COLUMNS, HOUSES, type KlondikeOptions } from '../rules/klondike/rules'
+import { searchWin } from './solve'
 import { comingUp, fits, houseOf, numberOf as number, valueOf } from './position'
 
 /**
@@ -20,13 +21,23 @@ interface Position {
   readonly drawn: number
 }
 
+const allFaceUp = (table: Table) => COLUMNS.every((column) => table[column]!.every((card) => card.faceUp))
+
+/**
+ * Is there a way on? As long as cards lie face down, that means turning over another one. With every card face up it
+ * means winning, as in draw 3 the stock can still be blocked. Nothing is given away then: no card is hidden any more.
+ */
+export function* searchWayOn(table: Table, options: KlondikeOptions, limit: number): Generator<void, Reveal> {
+  return allFaceUp(table) ? (yield* searchWin(table, options, limit)).answer : yield* searchReveal(table, options, limit)
+}
+
 /**
  * The search itself, in portions: it yields now and then, so that the page can breathe.
  * Until a card turns over, the face-down cards never change, so only the face-up ones are followed.
  */
 export function* searchReveal(table: Table, { draw }: KlondikeOptions, limit: number): Generator<void, Reveal> {
   const covers = COLUMNS.map((column) => table[column]!.some((card) => !card.faceUp))
-  // With everything face up, this question has no meaning, and nothing is called lost.
+  // With everything face up, this question has no meaning.
   if (!covers.includes(true)) return 'yes'
 
   const start: Position = {

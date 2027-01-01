@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { applySteps, type Move, type Table } from '../../src/engine/table'
 import { klondike } from '../../src/rules/klondike/rules'
-import { LOST_DEAL, playHastily } from '../support/hasty'
+import { BLOCKED_DEAL, LOST_DEAL, playByHints, playHastily } from '../support/hasty'
 import list from '../../src/app/deals/klondike.json' with { type: 'json' }
 import won from '../support/won-game.json' with { type: 'json' }
 
@@ -195,6 +195,15 @@ test('a lost game says so, and undo leads out of it', async ({ page }) => {
   await expect(message).toHaveCount(0)
   for (let i = 0; i < played.length; i++) await page.keyboard.press('Control+z')
   await expect(page.locator('.lost')).toHaveCount(0)
+})
+
+test('a game with every card face up and a blocked stock says that it is lost', async ({ page }) => {
+  const { moves } = playByHints(BLOCKED_DEAL, 3)
+  await page.addInitScript((save) => localStorage.setItem('liberty-solitaire/game', save),
+    JSON.stringify({ rules: 'klondike', version: 1, deal: BLOCKED_DEAL, draw: 3, counted: true, at: moves.length, moves }))
+  await page.goto('/')
+  await enter(page)
+  await expect(page.getByRole('alert')).toContainText('every card is face up')
 })
 
 test('levels, odds and points: chosen in the menu, shown with the next deal', async ({ page }) => {

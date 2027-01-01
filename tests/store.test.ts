@@ -4,7 +4,7 @@ import { Game, gainOf, type Storage } from '../src/app/game'
 import { pointsFor, scoreOf, solvableOf } from '../src/app/record'
 import type { Move } from '../src/engine/table'
 import { klondike } from '../src/rules/klondike/rules'
-import { LOST_DEAL, playHastily } from './support/hasty'
+import { BLOCKED_DEAL, LOST_DEAL, playByHints, playHastily } from './support/hasty'
 import won from './support/won-game.json'
 
 const memory = (data: Record<string, string> = {}): Storage & { data: Record<string, string> } => ({
@@ -184,6 +184,19 @@ describe('lost games', () => {
     const game = start()
     expect(game.state.lost).toBe(false)
     expect(lostGame().state.lost).toBe(true)
+  })
+  it('are recognised with every card face up, when the stock is blocked in draw 3', () => {
+    const storage = memory()
+    start(storage).change({ draw: 3 })
+    const game = start(storage, [BLOCKED_DEAL])
+    game.newDeal()
+    expect([game.state.deal, game.state.draw]).toEqual([BLOCKED_DEAL, 3])
+    const { moves, table } = playByHints(BLOCKED_DEAL, 3)
+    expect(Object.entries(table).every(([pile, cards]) => !pile.startsWith('column') || cards.every((c) => c.faceUp))).toBe(true)
+    for (const move of moves) game.move(move)
+    vi.runAllTimers()
+    expect(game.state.offer).toBeNull()
+    expect(game.state.lost).toBe(true)
   })
   it('stay open: play on, undo, or begin anew', () => {
     const game = lostGame()
