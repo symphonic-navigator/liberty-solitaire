@@ -40,6 +40,14 @@ describe('a game of Vegas', () => {
     game.newDeal()
     expect(game.state.vegas).toBe(true)
   })
+  it('can be switched off again, which a reload remembers', () => {
+    const storage = memory()
+    const game = start(1, [5, 5], storage)
+    const reload = () => new Game({ storage, nextDeal: () => { throw new Error('there is a game') }, now: () => 1000 }).state.settings.vegas
+    expect(reload()).toBe(true)
+    game.change({ vegas: false })
+    expect(reload()).toBe(false)
+  })
   it('costs 52 with the first move, and not before', () => {
     const game = start()
     expect(cashNow(game.state)).toBe(0)

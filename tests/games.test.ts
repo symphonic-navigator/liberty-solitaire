@@ -142,11 +142,12 @@ describe('several games', () => {
   })
 })
 
-describe.each(NEW.filter((kind) => kind.lessons.length))('the tutorial of $name', ({ id, lessons, steps }) => {
+describe.each(KINDS.filter((kind) => kind.lessons.length))('the tutorial of $name', ({ id, lessons, steps }) => {
   it('can be played to its end, one move at a time, and leaves the game alone', () => {
     const storage = memory()
     const game = start(storage)
     game.switchTo(id)
+    game.change({})
     game.move(game.legalMoves()[0]!)
     const { session, record } = game.state
     const saved = { ...storage.data }
@@ -189,7 +190,7 @@ describe.each(NEW.filter((kind) => kind.lessons.length))('the tutorial of $name'
   })
   it('has a text for each table, in every language', () => {
     for (const language of LANGUAGES) expect(texts[language].lessons[id]).toHaveLength(lessons.length)
-    for (const { table, moves } of lessons) expect(steps(table, moves[0]!, 1)).not.toBeNull()
+    for (const { table, moves } of lessons) for (const mode of kindOf(id).modes) expect(steps(table, moves[0]!, mode)).not.toBeNull()
   })
 })
 
@@ -226,7 +227,7 @@ describe.each(NEW)('$name on the table', (kind) => {
       }
       for (const place of places.filter((p) => p.count)) {
         expect(kind.canTake(table, place.pile, place.count)).toBe(true)
-        const targets = targetsOf(kind, table, legal, place)
+        const targets = targetsOf(kind, kind.board, table, legal, place)
         expect(targets.length).toBeGreaterThan(0)
         for (const to of targets) expect(kind.steps(table, { from: place.pile, to, count: place.count }, mode)).not.toBeNull()
       }

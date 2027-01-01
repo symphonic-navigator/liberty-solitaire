@@ -1,9 +1,9 @@
 import { begin, canRedo, canUndo, play, redo, undo, type Session } from '../engine/session'
 import type { Move, Step, Table } from '../engine/table'
-import { cashOf, homeOf, turnsLeft } from '../rules/klondike/vegas'
+import { cashOf, homeOf, passesOf, turnsLeft } from '../rules/klondike/vegas'
 import type { Choice, Dealt, Level } from './deals/list'
 import { KINDS, kindOf } from './games'
-import type { GameId, Kind } from './games/kind'
+import { handed, type Board, type GameId, type Kind } from './games/kind'
 import { vegasKind } from './games/vegas'
 import { EMPTY_RECORD, pointsFor, scoreOf, type GameRecord, type Win } from './record'
 import { sumOf, type VegasGame } from './vegas'
@@ -69,6 +69,9 @@ const MOST_FOR_WAY = 60_000
 /** For a deal that isn't in the list. About two seconds of thinking. */
 const MOST_FOR_TRUTH = 300_000
 
+/** A longer time between two looks at the clock means that the computer slept. */
+const LONGEST_LOOK = 5000
+
 /** All empty cells are alike, and so are all empty columns. */
 const isLike = (table: Table, a: Move, b: Move) =>
   isSame(a, b) || (isSame(a, { ...b, to: a.to }) && !table[a.to]?.length && !table[b.to]?.length && a.to.slice(0, -1) === b.to.slice(0, -1))
@@ -81,8 +84,15 @@ export const gainOf = ({ game, mode, level, solvable, again, vegas }: Pick<GameS
 export const totalOf = ({ game, record, otherScore }: GameState, wins = record.wins) => otherScore + scoreOf(kindOf(game), wins)
 
 /** The rules as they stand after the moves of this game: in Vegas they say how often the waste can still be turned over. */
-export const kindNow = ({ game, mode, vegas, session }: Pick<GameState, 'game' | 'mode' | 'vegas' | 'session'>): Kind =>
-  vegas ? vegasKind(turnsLeft(mode === 3 ? 3 : 1, session.played.slice(0, session.at).map((p) => p.move))) : kindOf(game)
+export const kindNow = ({ game, mode, vegas, session, lesson }: Pick<GameState, 'game' | 'mode' | 'vegas' | 'session'> & Partial<Pick<GameState, 'lesson'>>): Kind =>
+  vegas && !lesson ? vegasKind(turnsOf({ mode, session })) : kindOf(game)
+const turnsOf = ({ mode, session }: Pick<GameState, 'mode' | 'session'>) =>
+  turnsLeft(mode === 3 ? 3 : 1, session.played.slice(0, session.at).map((p) => p.move))
+/** In Vegas: which pass through the stock this is, and how many there are. */
+export function passNow(state: Pick<GameState, 'mode' | 'session'>) {
+  const all = passesOf(state.mode === 3 ? 3 : 1)
+  return { n: all - turnsOf(state), all }
+}
 /** In dollars, what this game of Vegas has brought so far. Nothing before the first move, or if it was played before. */
 export const cashNow = ({ vegas, again, session }: GameState) => (vegas && !again && session.played.length ? cashOf(homeOf(session.table)) : 0)
 /** In dollars, all games of Vegas together with the one that is running. */
@@ -97,6 +107,10 @@ export class Game {
   private counted = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private searching: ReturnType<typeof setTimeout> | undefined
+  /** Milliseconds played so far in this game. Null: it began before there was a clock. */
+  private spent: number | null = 0
+  /** When the clock was last looked at. */
+  private looked = 0
 
   /**
    * The way the hints are leading along: without it, the next hint would undo the detour that the last one began.
@@ -131,12 +145,18 @@ export class Game {
     return kindNow(this.state)
   }
 
+  /** Where the piles lie for this player. */
+  get board(): Board {
+    return handed(this.kind.board, this.state.settings.leftHanded)
+  }
+
   private load(game = this.saves.lastGame()): GameState {
     const kind = kindOf(game)
     const settings = this.saves.settings(game)
     const record = this.saves.record(game) ?? EMPTY_RECORD
     const saved = this.saves.game(game)
     this.counted = saved?.counted ?? false
+    this.spent = saved ? saved.time : 0
     this.way = null
     const next = saved
       ? { deal: saved.deal, level: saved.level ?? kind.levelOf(saved.deal, saved.mode), again: saved.again }
@@ -172,10 +192,10 @@ export class Game {
   private put(game: GameId) {
     clearTimeout(this.timer)
     clearTimeout(this.searching)
-    const { settings: { language, music, volume, sounds }, cannotSave } = this.state
+    const { settings: { mode: _mode, level: _level, solvable: _solvable, vegas: _vegas, taught: _taught, ...shared }, cannotSave } = this.state
     const next = this.load(game)
     // Where nothing can be saved, what was set must not be forgotten.
-    const settings = { ...next.settings, language, music, volume, sounds }
+    const settings = { ...next.settings, ...shared }
     this.saves.keepSettings(game, settings)
     this.set({ ...next, settings, cannotSave })
     this.lookForAWayOn()
@@ -251,11 +271,35 @@ export class Game {
   private keep() {
     const { game, lesson, deal, mode, session, phase, level, solvable, again, vegas } = this.state
     if (!this.awake || lesson) return
-    this.saves.keepGame(game, phase === 'won' || phase === 'over' ? null : { deal, mode, session, level, solvable, again, vegas, counted: this.counted })
+    this.saves.keepGame(game, phase === 'won' || phase === 'over' ? null : { deal, mode, session, level, solvable, again, vegas, counted: this.counted, time: this.spent })
+  }
+
+  /** How long this game has been played, in milliseconds. Null if nobody knows, because it began before there was a clock. */
+  get time(): number | null {
+    return this.spent
+  }
+  /** Lets the clock run on from now. */
+  wakeClock() {
+    this.looked = this.needs.now()
+  }
+  /** Called about once a second while somebody can play. The clock starts with the first move. */
+  tick() {
+    const { phase, session, lesson } = this.state
+    const now = this.needs.now()
+    const gone = now - this.looked
+    this.looked = now
+    if (this.spent === null || lesson || !session.played.length || (phase !== 'playing' && phase !== 'resolving')) return
+    if (gone > 0 && gone < LONGEST_LOOK) this.spent += gone
+  }
+  /** The player turns away: keeps the time so far. */
+  rest() {
+    this.tick()
+    this.keep()
   }
 
   /** Puts a changed session in place, with all that follows from it. */
   private follow(session: Session, phase: GameState['phase'] = 'playing') {
+    this.tick()
     let { record } = this.state
     const { game, lesson, deal, mode, level, solvable, again, vegas } = this.state
     const kind = lesson ? this.kind : kindNow({ game, mode, vegas, session })
@@ -356,6 +400,16 @@ export class Game {
     if ((this.state.phase === 'playing' || this.state.phase === 'resolving') && canUndo(this.state.session)) this.follow(undo(this.state.session))
   }
 
+  /** Takes back every move. It is still the same game, and all of it can be played again with Redo. */
+  startOver() {
+    this.way = null
+    clearTimeout(this.timer)
+    let { session } = this.state
+    if ((this.state.phase !== 'playing' && this.state.phase !== 'resolving') || !canUndo(session)) return
+    while (canUndo(session)) session = undo(session)
+    this.follow(session)
+  }
+
   redo() {
     this.way = null
     if (this.state.phase === 'playing' && canRedo(this.state.session)) this.follow(redo(this.state.session))
@@ -399,6 +453,7 @@ export class Game {
     const { phase } = this.state
     const vegasGames = phase === 'playing' || phase === 'resolving' ? this.cashOut() : this.state.vegasGames
     this.counted = false
+    this.spent = 0
     this.way = null
     const session = begin(this.kind.deal(next.deal, next.mode))
     const offer = kindNow({ ...next, game: this.state.game, session }).finish(session.table, next.mode)

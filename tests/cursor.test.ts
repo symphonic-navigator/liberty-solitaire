@@ -54,7 +54,7 @@ describe('places', () => {
   it('offer only legal targets, the foundation first', () => {
     for (const { table, options } of positions()) {
       for (const place of placesOf(klondike.legalMoves(table, options)).filter((p) => p.pile !== 'stock')) {
-        const targets = targetsOf(kind, table, klondike.legalMoves(table, options), place)
+        const targets = targetsOf(kind, kind.board, table, klondike.legalMoves(table, options), place)
         expect(targets.length).toBeGreaterThan(0)
         for (const to of targets) expect(klondike.steps(table, { from: place.pile, to, count: place.count }, options)).not.toBeNull()
         const home = targets.findIndex((to) => !to.startsWith('column'))

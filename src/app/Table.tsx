@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { PALETTE, sign } from '../art/art-deco/cards'
 import type { Card, House, Move, Table as Cards } from '../engine/table'
 import { Back, Front } from './CardView'
-import type { CursorState } from './cursor'
-import type { Game, GameState } from './game'
+import { targetsOf, type CursorState } from './cursor'
+import { passNow, type Game, type GameState } from './game'
 import { kindOf } from './games'
 import type { Board } from './games/kind'
-import { cardName, say, type Texts } from './languages'
+import { cardName, type Texts } from './languages'
+import { pileName } from './tell'
 import { layOut, type Layout, type Place } from './layout'
-import { at, calm, DEAL_TRAVEL, dealDelay, lightUp, settle, travel, turn } from './motion'
+import { at, calm, dealDelay, dealTravel, lightUp, settle, travel, turn } from './motion'
 import type { Cue } from './sound/cues'
 import type { Sounds } from './sound/player'
 
@@ -31,13 +32,16 @@ interface Shown extends Place {
 export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; state: GameState; cursor: CursorState; sounds: Sounds; t: Texts; delay: number }) {
   const { table } = state.session
   const kind = kindOf(state.game)
-  const { board } = kind
+  const spent = state.vegas && !state.lesson && passNow(state).n === passNow(state).all
+  const { board } = game
   const box = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<number, HTMLElement>())
   const shown = useRef(new Map<number, Shown>())
   const lastDeal = useRef({ dealt: 0, width: 0, height: 0 })
   const held = useRef<Held | null>(null)
   const lastTap = useRef({ id: -1, time: 0 })
+  /** The last one that moved something, where one click is enough. */
+  const lastClick = useRef({ x: 0, y: 0, time: -DOUBLE })
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [target, setTarget] = useState<string | null>(null)
   const layout = layOut(board, table, size.width, size.height)
@@ -80,8 +84,8 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
         if (order) {
           const i = order.indexOf(card.id)
           if (i < 0) continue
-          travel(element, { ...source(layout, size.width), z: 0 }, { ...place, z: i }, delay + dealDelay(i), DEAL_TRAVEL)
-          if (card.faceUp) turn(element, true, delay + dealDelay(i) + DEAL_TRAVEL / 2)
+          travel(element, { ...source(layout, size.width), z: 0 }, { ...place, z: i }, delay + dealDelay(i), dealTravel())
+          if (card.faceUp) turn(element, true, delay + dealDelay(i) + dealTravel() / 2)
         } else if (before && !resized) {
           travel(element, before, place)
           if (before.faceUp !== card.faceUp) turn(element, card.faceUp)
@@ -125,6 +129,7 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
 
   /** What lies under the pointer once everything has landed: a card in flight never blocks what is below it. */
   const press = (e: PointerEvent) => {
+    if (e.button === 2 && e.pointerType === 'mouse' && !held.current) return game.undo()
     if (e.button !== 0 || held.current) return
     const { left, top } = box.current!.getBoundingClientRect()
     const hit = pileAt(table, layout, e.clientX - left, e.clientY - top)
@@ -134,9 +139,14 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
     if (!card) return
     const cards = table[pile]!.slice(table[pile]!.indexOf(card))
     const time = e.timeStamp
+    if (state.settings.oneClick) {
+      // The second half of a double click would move what the first one has set free.
+      const { x, y, time: before } = lastClick.current
+      if (time - before < DOUBLE && Math.hypot(e.clientX - x, e.clientY - y) < SLACK) return
+    }
     const twice = lastTap.current.id === card.id && time - lastTap.current.time < DOUBLE
     lastTap.current = twice ? { id: -1, time: 0 } : { id: card.id, time }
-    if (twice && game.quickMove(pile, cards.length)) return
+    if (twice && !state.settings.oneClick && game.quickMove(pile, cards.length)) return
     if (!kind.canTake(table, pile, cards.length) || state.phase !== 'playing') return
     settle(box.current!)
     sounds.stopDealing()
@@ -166,7 +176,14 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
   }
 
   const release = (drop: boolean) => (e: PointerEvent) => {
-    if (held.current?.pointer === e.pointerId) letGo(drop)
+    const hand = held.current
+    if (hand?.pointer !== e.pointerId) return
+    letGo(drop)
+    // From a foundation a card comes back only by dragging: a stray click should not tear down a tower.
+    if (!drop || hand.moving || !state.settings.oneClick || board.homes.includes(hand.from)) return
+    const count = hand.cards.length
+    const [to] = targetsOf(kind, board, table, game.legalMoves(), { pile: hand.from, count })
+    if (to && game.move({ from: hand.from, to, count })) lastClick.current = { x: e.clientX, y: e.clientY, time: e.timeStamp }
   }
 
   const first = under[0] && places.get(under[0].id)
@@ -180,15 +197,20 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
   return (
     <div
       ref={box}
-      className={`relative min-h-0 flex-1 touch-none ${state.lost || state.phase === 'over' ? 'lost' : ''}`}
+      className={`relative min-h-0 flex-1 touch-none outline-none! ${state.lost || state.phase === 'over' ? 'lost' : ''}`}
       onPointerDown={press}
       onPointerMove={drag}
       onPointerUp={release(true)}
       onPointerCancel={release(false)}
+      onContextMenu={(e) => e.preventDefault()}
+      // So that a screen reader leaves the keys to the game while the table has the focus.
+      role="application"
+      aria-label={kind.name}
+      tabIndex={-1}
       data-testid="table"
     >
       {piles.map(([pile, place]) => (
-        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} turns={pile === 'stock' && !board.stockBy} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
+        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} stock={pile !== 'stock' || board.stockBy ? null : spent ? 'spent' : 'turns'} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
       ))}
       {byId.map(({ pile, card, count }) => (
         <div
@@ -240,13 +262,6 @@ function hover(board: Board, cards: readonly Card[], to: string, table: Cards, l
 
 const isHouse = (pile: string): pile is House => pile in PALETTE && pile !== 'back'
 
-function pileName(t: Texts, { columns, homes }: Board, pile: string): string {
-  if (isHouse(pile)) return say(t.foundation, { house: t.houses[pile] })
-  if (columns.includes(pile)) return say(t.column, { n: columns.indexOf(pile) + 1 })
-  if (homes.includes(pile)) return say(t.tower, { n: homes.indexOf(pile) + 1 })
-  return pile === 'stock' ? t.stock : pile === 'waste' ? t.waste : say(t.cell, { n: pile.slice(4) })
-}
-
 /** Where the cards come from when they are dealt: the stock, or from above the table where there is none. */
 const source = ({ piles, cardWidth, cardHeight }: Layout, width: number) => piles.stock ?? { x: (width - cardWidth) / 2, y: -cardHeight }
 
@@ -266,7 +281,7 @@ function pileAt(table: Cards, layout: Layout, x: number, y: number): { pile: str
 /** One tick for each card that comes down. Without motion they are all there at once. */
 const dealSounds = (cards: number, delay: number): Cue[] =>
   calm() ? [{ sound: 'riffle' }] : Array.from({ length: cards }, (_, i) => ({
-    sound: 'deal', at: (delay + dealDelay(i) + DEAL_TRAVEL / 3) / 1000, gain: 0.7 + 0.06 * ((i * 7) % 5),
+    sound: 'deal', at: (delay + dealDelay(i) + dealTravel() / 3) / 1000, gain: 0.7 + 0.06 * ((i * 7) % 5),
   }))
 
 /** Row by row, as cards are dealt by hand. */
@@ -280,7 +295,7 @@ function targetOf(hand: Held, layout: Layout, shown: Map<number, Shown>, game: G
   const { cardWidth: w, cardHeight: h } = layout
   const { x, y } = shown.get(hand.cards[0]!.id)!
   const { table } = game.state.session
-  const { homes } = game.kind.board
+  const { homes } = game.board
   const cover = (pile: string) => {
     const place = litPlace(pile, table[pile]!.filter((c) => !hand.cards.includes(c)), layout)
     return Math.max(0, w - Math.abs(x - place.x)) * Math.max(0, h - Math.abs(y - place.y))
@@ -306,8 +321,8 @@ function litPlace(pile: string, cards: readonly Card[], layout: Layout) {
 interface SlotProps {
   pile: string
   name: string
-  /** A stock that can be turned over and used again. */
-  turns: boolean
+  /** A stock that can be turned over and used again, or, in Vegas, one that can't any more. */
+  stock: 'turns' | 'spent' | null
   lit: boolean
   /** The held card may go here as well. */
   open: boolean
@@ -316,7 +331,7 @@ interface SlotProps {
   place: { x: number; y: number }
 }
 
-function Slot({ pile, name, turns, lit, open, empty, size, place }: SlotProps) {
+function Slot({ pile, name, stock, lit, open, empty, size, place }: SlotProps) {
   const house = isHouse(pile) ? pile : undefined
   const marked = lit || open
   return (
@@ -330,7 +345,8 @@ function Slot({ pile, name, turns, lit, open, empty, size, place }: SlotProps) {
       {(!marked || empty) && (
         <svg viewBox="0 0 200 300" className="size-full" aria-hidden="true">
           {house && <path d={sign(house, 100, 150, 46)} fill="none" stroke={PALETTE[house].tone} strokeWidth="2.5" />}
-          {turns && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}
+          {stock === 'spent' && <path d="M62 150a38 38 0 1 0 76 0a38 38 0 1 0-76 0M73 177l54-54" fill="none" stroke="#7a4a35" strokeWidth="5" data-testid="spent" />}
+          {stock === 'turns' && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}
         </svg>
       )}
     </div>
