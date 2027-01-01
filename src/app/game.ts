@@ -3,7 +3,7 @@ import type { Move, Step, Table } from '../engine/table'
 import type { Choice, Dealt, Level } from './deals/list'
 import { KINDS, kindOf } from './games'
 import { handed, type Board, type GameId, type Kind } from './games/kind'
-import { EMPTY_RECORD, pointsFor, scoreOf, type GameRecord, type Win } from './record'
+import { EMPTY_RECORD, pointsFor, scoreOf, type GameRecord, type Line, type Win } from './record'
 import { Saves, type Settings, type Storage } from './saves'
 
 export type { Storage } from './saves'
@@ -285,22 +285,41 @@ export class Game {
     // A deal played once more changes neither score nor statistics.
     if (!this.counted && !again && session.at > 0) {
       this.counted = true
-      record = this.saves.changeRecord(game, record, (r) => ({
-        ...r,
-        seen: [...r.seen, deal],
-        ...(solvable ? { solvablePlayed: r.solvablePlayed + 1 } : { played: r.played + 1 }),
-      }))
+      record = this.saves.changeRecord(game, record, (r) => ({ ...r, seen: [...r.seen, deal] }))
     }
     if (kind.isWon(session.table)) {
       if (!again) {
         const win: Win = { deal, mode, at: this.needs.now(), level, ...(solvable && { solvable }) }
-        record = this.saves.changeRecord(game, record, (r) => ({ ...r, won: r.won + (solvable ? 0 : 1), wins: [...r.wins, win] }))
+        record = this.saves.changeRecord(game, record, (r) => ({ ...r, wins: [...r.wins, win] }))
+        record = this.writeLine(record, true, 'yes', session.at)
       }
       phase = 'won'
     }
     const lost = phase === 'playing' && this.state.lost
     this.set({ session, phase, record, lost, blocked: false, hint: null, offer: phase === 'playing' ? kind.finish(session.table, mode) : null })
     this.lookForAWayOn()
+  }
+
+  /** A game is over. One that began before there were lines is counted as it was then. */
+  private writeLine(record: GameRecord, won: boolean, winnable: Line['winnable'], moves = this.state.session.at): GameRecord {
+    const { game, deal, mode, level, solvable, again } = this.state
+    const time = this.spent
+    if (!this.counted || again) return record
+    if (time === null) return won && !solvable ? this.saves.changeRecord(game, record, (r) => ({ ...r, won: Math.min(r.played, r.won + 1) })) : record
+    const line: Line = { deal, mode, level, at: this.needs.now(), won, winnable, time, moves, ...(solvable && { solvable }) }
+    return this.saves.changeRecord(game, record, (r) => ({ ...r, lines: [...r.lines, line] }))
+  }
+
+  /** The statistics of a game begin at zero. Score and deals already played stay. */
+  countAnew(game = this.state.game) {
+    const since = this.needs.now()
+    const record = this.saves.changeRecord(game, this.recordOf(game), (r) => ({ ...r, played: 0, won: 0, solvablePlayed: 0, lines: [], since }))
+    // Drawn anew either way, because the page may show another game than the table.
+    this.set(game === this.state.game ? { record } : {})
+  }
+
+  recordOf(game: GameId): GameRecord {
+    return game === this.state.game ? this.state.record : this.saves.record(game) ?? EMPTY_RECORD
   }
 
   private lookForAWayOn() {
@@ -400,7 +419,9 @@ export class Game {
   }
 
   newDeal() {
-    const { game, settings, record } = this.state
+    const { game, settings, phase, deal, mode } = this.state
+    const record = phase === 'won' || phase === 'over' ? this.state.record : this.writeLine(this.state.record, false, this.kind.verdictOf(deal, mode) ?? 'unknown')
+    this.state = { ...this.state, record }
     this.begin({ mode: settings.mode, solvable: settings.solvable, ...this.needs.nextDeal({ ...settings, game }, new Set(record.seen)) })
   }
 
@@ -426,10 +447,21 @@ export class Game {
     if (this.state.phase !== 'playing' && this.state.phase !== 'resolving') return
     clearTimeout(this.timer)
     clearTimeout(this.searching)
-    const { deal, mode } = this.state
+    this.tick()
+    const { game, deal, mode } = this.state
     const truth = this.kind.verdictOf(deal, mode)
-    this.set({ phase: 'over', offer: null, hint: null, truth: truth ?? 'looking' })
-    if (!truth) this.search(this.kind.searchWin(this.kind.deal(deal, mode), mode, MOST_FOR_TRUTH), 0, ({ answer }) => this.set({ truth: answer }))
+    const before = this.state.record
+    const record = this.writeLine(before, false, truth ?? 'unknown')
+    const line = record === before ? undefined : record.lines.at(-1)
+    this.set({ phase: 'over', offer: null, hint: null, truth: truth ?? 'looking', record })
+    if (truth) return
+    this.search(this.kind.searchWin(this.kind.deal(deal, mode), mode, MOST_FOR_TRUTH), 0, ({ answer }) => {
+      const isIt = (l: Line) => line && l.at === line.at && l.deal === deal && l.mode === mode
+      const known = line && answer !== 'unknown'
+        ? this.saves.changeRecord(game, this.state.record, (r) => ({ ...r, lines: r.lines.map((l) => (isIt(l) ? { ...l, winnable: answer } : l)) }))
+        : this.state.record
+      this.set({ truth: answer, record: known })
+    })
   }
 
   /** Shows what to do next, by the cards that the player can see. What counts as useful is up to each game. */

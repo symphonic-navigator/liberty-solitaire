@@ -5,7 +5,7 @@ import { isGame, kindOf } from './games'
 import type { GameId, Kind } from './games/kind'
 import { isLanguage, type Language } from './languages'
 import { isSpeed, type Speed } from './motion'
-import type { GameRecord, Win } from './record'
+import type { GameRecord, Line, Win } from './record'
 
 /** Both may throw: a browser can refuse to keep anything. */
 export interface Storage {
@@ -75,6 +75,14 @@ function readWin(kind: Kind, x: unknown): Win[] {
   return [{ deal, mode, at, ...(isLevel(level) && { level }), ...(solvable === true && { solvable }) }]
 }
 const writeWin = ({ id }: Kind, { mode, ...rest }: Win) => ({ ...rest, [modeName(id)]: mode })
+
+function readLine(kind: Kind, x: unknown): Line[] {
+  if (!isObject(x)) return []
+  const { deal, mode, level, at, won, winnable, time, moves, solvable } = x
+  if (!isCount(deal) || !isMode(kind, mode) || !isLevel(level) || typeof at !== 'number' || typeof won !== 'boolean') return []
+  if (typeof time !== 'number' || time < 0 || !isCount(moves)) return []
+  return [{ deal, mode, level, at, won, winnable: winnable === 'yes' || winnable === 'no' ? winnable : 'unknown', time, moves, ...(solvable === true && { solvable }) }]
+}
 
 function parse(text: string | null): unknown {
   try {
@@ -150,10 +158,12 @@ export class Saves {
   record(id: GameId): GameRecord | null {
     const data = parse(this.read(keyOf(id, 'record')))
     if (!isObject(data) || !Array.isArray(data.wins) || !isCount(data.played) || !isCount(data.won)) return null
-    const { played, won, wins, solvablePlayed, seen } = data
+    const { played, won, wins, solvablePlayed, seen, lines, since } = data
     return {
       played, won, wins: wins.flatMap((win) => readWin(kindOf(id), win)),
       solvablePlayed: isCount(solvablePlayed) ? solvablePlayed : 0,
+      lines: Array.isArray(lines) ? lines.flatMap((line) => readLine(kindOf(id), line)) : [],
+      since: isCount(since) ? since : 0,
       seen: Array.isArray(seen) ? seen.filter(isCount) : [],
     }
   }
