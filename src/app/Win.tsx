@@ -3,13 +3,14 @@ import { HOUSES } from '../rules/klondike/rules'
 import { gainOf, type GameState } from './game'
 import type { Jukebox } from './jukebox'
 import { say, type Texts } from './languages'
-import { drawLaunch, FIRST_IGNITION, LAUNCH_LENGTH } from './launch'
+import { drawLaunch, FIRST_IGNITION, igniteAt, LAUNCH_LENGTH } from './launch'
 import { calm } from './motion'
 import { pointsFor, scoreOf } from './record'
 import { Score } from './Score'
 import { Key, type Shown } from './Key'
+import type { Sounds } from './sound/player'
 
-interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; symbols: Shown; onNext: () => void }
+interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; sounds: Sounds; symbols: Shown; onNext: () => void }
 
 /** What a controller sends, which has no events of its own. */
 export const SKIP = 'skip-launch'
@@ -17,7 +18,7 @@ export const SKIP = 'skip-launch'
 /** The last card flies home before the posters grow. */
 const LANDING = 0.35
 
-export function Win({ state, t, language, jukebox, symbols, onNext }: Props) {
+export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const time = useRef(-LANDING)
   const [done, setDone] = useState(calm)
@@ -42,6 +43,7 @@ export function Win({ state, t, language, jukebox, symbols, onNext }: Props) {
     let last = performance.now()
     const still = calm()
     let frame = 0
+    let burning = 0
     const draw = (now: number) => {
       // A hidden window does not skip the show.
       time.current += Math.min(0.05, Math.max(0, now - last) / 1000)
@@ -60,6 +62,10 @@ export function Win({ state, t, language, jukebox, symbols, onNext }: Props) {
       }
       c.setTransform(density, 0, 0, density, 0, 0)
       if (time.current >= 0) drawLaunch(c, still ? LAUNCH_LENGTH : time.current, w, h, cards)
+      if (!done && burning < HOUSES.length && time.current >= igniteAt(burning)) {
+        burning++
+        sounds.play([{ sound: 'rocket', gain: since === null ? 1 : 0.5 }])
+      }
       if (!done && time.current >= LAUNCH_LENGTH) setDone(true)
       if (!still) frame = requestAnimationFrame(draw)
     }

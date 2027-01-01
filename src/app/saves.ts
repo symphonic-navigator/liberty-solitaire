@@ -34,12 +34,15 @@ export interface Settings {
   readonly music: boolean
   /** From 0 to 1. */
   readonly volume: number
+  /** The volume of the sounds, from 0, which is off, to 1. */
+  readonly sounds: number
 }
 
 const KEY = { game: 'liberty-solitaire/game', record: 'liberty-solitaire/record', settings: 'liberty-solitaire/settings' }
 
 const isDraw = (x: unknown): x is Draw => x === 1 || x === 3
 const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0
+const isShare = (x: unknown): x is number => typeof x === 'number' && x >= 0 && x <= 1
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
 const isMove = (x: unknown): x is Move =>
   isObject(x) && typeof x.from === 'string' && typeof x.to === 'string' && isCount(x.count)
@@ -136,14 +139,16 @@ export class Saves {
   settings(): Settings {
     const data = parse(this.read(KEY.settings))
     const from = isObject(data) ? data : {}
-    const { draw, level, solvable, language, music, volume } = from
+    const { draw, level, solvable, language, music, volume, sounds } = from
     return {
       draw: isDraw(draw) ? draw : 1,
       level: isLevel(level) ? level : 'easy',
       solvable: solvable === true,
       language: isLanguage(language) ? language : null,
       music: music !== false,
-      volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : 0.6,
+      volume: isShare(volume) ? volume : 0.6,
+      // Who had switched the music off before there were sounds wants it quiet.
+      sounds: isShare(sounds) ? sounds : music === false ? 0 : 0.6,
     }
   }
 

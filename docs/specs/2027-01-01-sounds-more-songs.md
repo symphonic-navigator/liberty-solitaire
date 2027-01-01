@@ -1,6 +1,6 @@
 # Sounds and more songs
 
-Status: **waiting for Chris's review.**
+Status: **approved by Chris, 2027-01-01.**
 
 Marks: **[D]** decided by Chris, **[P]** proposed by Lyra in the notes, **[C]** Claude's call in this spec. All but [D] is open to
 change. Builds on [music and lift doors](2027-01-01-music-doors-lost-games.md).
@@ -30,8 +30,9 @@ short, quiet and never quite the same twice.
 
 All of this is [C].
 
-- **The towers play music.** Each house has its own tone colour. The notes come from a scale that should fit all our songs (F, G, A, C, D). When
-  auto-resolve speeds up, they run together into a sequencer arpeggio, in the vein of Tangerine Dream.
+- **The towers play music.** Each house has its own tone colour. The notes come from a scale of five that never quarrel (F, G, A,
+  C, D), moved into the key of the song that is playing: measured, the songs lie in different keys. When auto-resolve speeds up, they
+  run together into a sequencer arpeggio, in the vein of Tangerine Dream.
 - **Silent on purpose:** moving the cursor, buttons, menus. Putting a card where it doesn't fit brings no buzzer.
 - Sounds never tell more than the picture does.
 
@@ -49,7 +50,7 @@ lead instruments that the first ones don't have. Names and ideas are [C]:
 - I make **two takes of each**, and Chris picks by ear. That costs about 10,800 credits; about 139,000 are left until mid-January.
 - First Flight still opens the evening. After that all five come in random order, and none returns before the others have played. [P for the
   random order] That is about ten minutes without a repeat, instead of four.
-- All are brought to the same loudness, and each passes into the next as today.
+- All are brought to the same loudness, only Four Towers stays a little louder for the launch. Each passes into the next as today.
 - A song is loaded only shortly before its turn, so the game starts no slower than now.
 
 ## Settings

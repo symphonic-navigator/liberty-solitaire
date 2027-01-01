@@ -7,7 +7,9 @@ import type { CursorState } from './cursor'
 import type { Game, GameState } from './game'
 import { cardName, say, type Texts } from './languages'
 import { layOut, type Layout, type Place } from './layout'
-import { at, DEAL_TRAVEL, dealDelay, lightUp, settle, travel, turn } from './motion'
+import { at, calm, DEAL_TRAVEL, dealDelay, lightUp, settle, travel, turn } from './motion'
+import type { Cue } from './sound/cues'
+import type { Sounds } from './sound/player'
 
 const DOUBLE = 350 // ms between two taps
 const SLACK = 5 // px before a press becomes a drag
@@ -27,7 +29,7 @@ interface Shown extends Place {
 const isFoundation = (pile: string) => (HOUSES as readonly string[]).includes(pile)
 
 /** `delay`: how long a new deal waits, in milliseconds, until the doors show the table. */
-export function Table({ game, state, cursor, t, delay }: { game: Game; state: GameState; cursor: CursorState; t: Texts; delay: number }) {
+export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; state: GameState; cursor: CursorState; sounds: Sounds; t: Texts; delay: number }) {
   const { table } = state.session
   const box = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<number, HTMLElement>())
@@ -64,6 +66,7 @@ export function Table({ game, state, cursor, t, delay }: { game: Game; state: Ga
     lastDeal.current = { dealt: state.dealt, ...size }
     if (resized || fresh || [...places].some(([id, p]) => differs(shown.current.get(id), p))) settle(box.current!)
     const order = fresh ? dealOrder(state) : null
+    if (order) sounds.play(dealSounds(order.length, delay))
     for (const [pile, cards] of Object.entries(table)) {
       for (const card of cards) {
         if (held.current?.cards.some((c) => c.id === card.id)) continue
@@ -96,6 +99,7 @@ export function Table({ game, state, cursor, t, delay }: { game: Game; state: Ga
     if (!hand.moving) return
     const to = drop ? targetOf(hand, layout, shown.current, game) : null
     if (to && game.move(to)) return
+    sounds.play([{ sound: 'put', gain: 0.6 }])
     for (const card of hand.cards) {
       const element = elements.current.get(card.id)!
       const place = layout.cards.get(card.id)!
@@ -134,6 +138,7 @@ export function Table({ game, state, cursor, t, delay }: { game: Game; state: Ga
     if (twice && cards.length === 1 && game.sendHome(pile)) return
     if (!canTake(pile, cards) || state.phase !== 'playing') return
     settle(box.current!)
+    sounds.stopDealing()
     box.current!.setPointerCapture(e.pointerId)
     held.current = { pointer: e.pointerId, from: pile, cards, startX: e.clientX, startY: e.clientY, moving: false }
   }
@@ -144,6 +149,7 @@ export function Table({ game, state, cursor, t, delay }: { game: Game; state: Ga
     const dx = e.clientX - hand.startX
     const dy = e.clientY - hand.startY
     if (!hand.moving && Math.hypot(dx, dy) < SLACK) return
+    if (!hand.moving) sounds.play([{ sound: 'pick' }])
     hand.moving = true
     lastTap.current = { id: -1, time: 0 }
     hand.cards.forEach((card, i) => {
@@ -254,6 +260,12 @@ function pileAt(table: Cards, layout: Layout, x: number, y: number): { pile: str
 /** Only the top card, except in a column, where a run may come along. Whether it may land is for the rules. */
 const canTake = (pile: string, cards: readonly Card[]) =>
   pile !== 'stock' && cards.every((c) => c.faceUp) && (cards.length === 1 || (COLUMNS as readonly string[]).includes(pile))
+
+/** One tick for each card that comes down. Without motion they are all there at once. */
+const dealSounds = (cards: number, delay: number): Cue[] =>
+  calm() ? [{ sound: 'riffle' }] : Array.from({ length: cards }, (_, i) => ({
+    sound: 'deal', at: (delay + dealDelay(i) + DEAL_TRAVEL / 3) / 1000, gain: 0.7 + 0.06 * ((i * 7) % 5),
+  }))
 
 /** Row by row, as cards are dealt by hand. */
 function dealOrder({ session }: GameState): number[] {

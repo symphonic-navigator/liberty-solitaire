@@ -12,7 +12,7 @@ export const FIRST_IGNITION = 2.1
 /** Two beats of Four Towers, which has 132 in a minute. */
 const BETWEEN = 120 / 132
 const BURN = 0.6
-const igniteAt = (i: number) => FIRST_IGNITION + i * BETWEEN
+export const igniteAt = (i: number) => FIRST_IGNITION + i * BETWEEN
 /** When the sky is calm again. */
 export const LAUNCH_LENGTH = igniteAt(3) + BURN + 2.9
 

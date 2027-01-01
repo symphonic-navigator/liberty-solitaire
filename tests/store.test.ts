@@ -134,7 +134,7 @@ describe('saving', () => {
     win(game)
     const again = start(storage)
     expect(again.state.record).toEqual(game.state.record)
-    expect(again.state.settings).toEqual({ draw: 3, level: 'easy', solvable: false, language: 'it', music: true, volume: 0.6 })
+    expect(again.state.settings).toEqual({ draw: 3, level: 'easy', solvable: false, language: 'it', music: true, volume: 0.6, sounds: 0.6 })
   })
   it('deals anew after a won game, without paying twice', () => {
     const storage = memory()

@@ -122,7 +122,7 @@ test('the menu by controller: level, language, volume, and back', async ({ page 
   await go('Deutsch', BUTTONS.right)
   await tap(page, BUTTONS.press)
   await expect(page.getByRole('dialog', { name: 'Menü' })).toBeVisible()
-  const volume = page.getByRole('slider')
+  const volume = page.getByRole('slider', { name: 'Musik' })
   for (let i = 0; i < 4 && !(await volume.evaluate((e) => e === document.activeElement)); i++) await tap(page, BUTTONS.down)
   await expect(volume).toHaveValue('60')
   await tap(page, BUTTONS.left)
