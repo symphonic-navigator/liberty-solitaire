@@ -1,6 +1,6 @@
 # Vegas scoring for Klondike
 
-Status: **waiting for Chris's review.** Nothing is built yet.
+Status: **approved by Chris on 2027-01-02**, with free Undo.
 
 Marks: **[D]** decided by Chris, **[C]** Claude's call in this spec. All but [D] is open to change.
 
@@ -72,12 +72,9 @@ A person who thinks ahead should do better.
 
 ## Undo
 
-**Open question for Chris: is Undo free in Vegas?**
-
-- **Yes (recommended).** As everywhere in this game. The money goes back with the card, and the pass too. The price: you can look through the
-  stock and take it back, so the balance says less about luck.
-- **No.** The strict way, and more thrilling: every draw counts. But a slip of the finger costs money, and hints stay free, so it would
-  still not be a casino.
+**Undo is free in Vegas.** [D] As everywhere in this game. The money goes back with the card, and the pass too. The price: you can look
+through the stock and take it back, so the balance says less about luck. The strict way without Undo was turned down, because a slip of
+the finger would cost money.
 
 ## How it is built
 
