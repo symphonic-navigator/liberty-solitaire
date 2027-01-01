@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { Cursor } from './cursor'
 import { pickDeal } from './deals'
 import { Game } from './game'
 import { Jukebox } from './jukebox'
@@ -12,6 +13,6 @@ const game = new Game({
   storage: { get: (key) => localStorage.getItem(key), set: (key, value) => localStorage.setItem(key, value) },
   nextDeal: (choice, seen) => pickDeal(choice, seen, chance),
   now: () => Date.now(),
-})
+}, false)
 
-createRoot(document.getElementById('root')!).render(<App game={game} jukebox={new Jukebox()} />)
+createRoot(document.getElementById('root')!).render(<App game={game} cursor={new Cursor(game)} jukebox={new Jukebox()} />)

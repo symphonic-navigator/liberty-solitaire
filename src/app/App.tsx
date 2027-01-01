@@ -1,22 +1,40 @@
-import { useEffect, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { canRedo, canUndo } from '../engine/session'
 import type { Draw } from '../rules/klondike/rules'
+import { Controllers, type Command, type Pad } from './controllers'
+import type { Cursor, Direction } from './cursor'
 import { Dialog } from './Dialog'
 import { Doors, type DoorState } from './Doors'
 import { LEVELS, oddsOf, verdictOf } from './deals'
+import { isSlider, moveFocus, pressFocused } from './focus'
 import { gainOf, type Game } from './game'
 import type { Jukebox } from './jukebox'
+import { Key, type Shown } from './Key'
 import { LANGUAGE_NAMES, LANGUAGES, pickLanguage, say, texts } from './languages'
 import { pointsFor, scoreOf, solvableOf } from './record'
 import { Score } from './Score'
+import { Seat } from './seat'
 import { Table } from './Table'
-import { Win } from './Win'
+import { SKIP, Win } from './Win'
+
+/** What lies over the table and takes all input: a dialog, or the sign after a win. */
+const dialogNow = () => document.querySelector('dialog[open], [role=alertdialog]')
 
 /** So that the space bar still draws after a click on a button. */
 const keepFocus = (e: MouseEvent) => e.preventDefault()
 
-export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
+const ARROWS: Readonly<Record<string, Direction>> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
+const isArrow = (command: Command): command is Direction => ['up', 'down', 'left', 'right'].includes(command)
+
+/** How far a mouse moves, in pixels, before it takes over. A bump against the table doesn't count. */
+const MOUSE_WAKES = 8
+
+export function App({ game, cursor, jukebox }: { game: Game; cursor: Cursor; jukebox: Jukebox }) {
   const state = useSyncExternalStore(game.subscribe, game.getState)
+  const place = useSyncExternalStore(cursor.subscribe, cursor.getState)
+  const [shown, setShown] = useState<Shown>(null)
+  const [holding, setHolding] = useState(false)
+  const [elsewhere, setElsewhere] = useState(false)
   const [open, setOpen] = useState<'menu' | 'leave' | null>(null)
   const [warned, setWarned] = useState(false)
   const [doors, setDoors] = useState<DoorState>('closed')
@@ -42,14 +60,32 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
   }
   const arrive = () => {
     if (doors === 'opening') return setDoors('open')
+    if (elsewhere) return setDoors('closed')
     jukebox.land()
     game.newDeal()
     setDoors('opening')
   }
-  const enter = () => {
+  /** `firmly` also when another window plays. A controller reaches every window, so it may not do that. */
+  const enter = async (firmly: boolean) => {
+    if (firmly) jukebox.start()
+    if (!(await seat.take(firmly))) return
     jukebox.start()
+    jukebox.land()
+    game.wake()
+    setElsewhere(false)
     setDoors('opening')
   }
+  const leaveSeat = () => {
+    game.sleep()
+    jukebox.sleep()
+    cursor.hide()
+    setOpen(null)
+    setElsewhere(true)
+    setDoors('closing')
+  }
+  const latest = useRef(leaveSeat)
+  latest.current = leaveSeat
+  const [seat] = useState(() => new Seat(() => latest.current()))
   const toggleMusic = () => game.change({ music: !settings.music })
 
   useEffect(() => jukebox.set(settings.music, settings.volume), [settings.music, settings.volume])
@@ -58,14 +94,28 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
   useEffect(() => void (document.documentElement.lang = language), [language])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (open || truth || e.altKey || doors === 'closed' || doors === 'closing') return
+      const arrow = ARROWS[e.key]
+      const box = dialogNow()
+      if (box && !e.altKey && !e.ctrlKey && !e.metaKey && doors !== 'closing') {
+        // Enter, Space, Tab and Esc mean there what they mean everywhere.
+        const checks = e.key === 'Enter' && document.activeElement instanceof HTMLInputElement && !isSlider(document.activeElement)
+        if (!arrow && !checks) return
+        e.preventDefault()
+        setShown('keys')
+        return arrow ? moveFocus(box, arrow, true) : pressFocused(box, true)
+      }
+      if (e.defaultPrevented || open || truth || e.altKey || doors === 'closed' || doors === 'closing') return
       const key = e.key.toLowerCase()
       const command = e.ctrlKey || e.metaKey
       let act: (() => void) | undefined
       if (command && key === 'z') act = () => (e.shiftKey ? game.redo() : game.undo())
       else if (command && key === 'y') act = () => game.redo()
-      else if (command || e.repeat) return
-      else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) act = () => void game.draw()
+      else if (command) return
+      else if (arrow) act = () => { setShown('keys'); run(arrow) }
+      else if (e.repeat) return
+      else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) act = () => cursor.draw()
+      else if (key === 'enter' && !(e.target instanceof HTMLButtonElement)) act = () => { setShown('keys'); run('press') }
+      else if (key === 'escape') act = () => run(cursor.state.held ? 'back' : closable ? 'back' : 'menu')
       else if (key === 'f') act = () => game.finish()
       else if (key === 'n') act = newGame
       else if (key === 'm') act = toggleMusic
@@ -78,11 +128,97 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
     return () => removeEventListener('keydown', onKey)
   })
 
+  const onStock = place.visible && place.at?.count === 0
+  /** Put away with B or Esc, before Esc opens the menu. */
+  const closable = (state.cannotSave && !warned) || (state.lost && phase === 'playing' && !quiet)
+
+  /** What a key or a button of a controller asks for, at the table. */
+  const run = (command: Command) => {
+    if (isArrow(command) || command === 'press') (document.activeElement as HTMLElement | null)?.blur()
+    if (isArrow(command)) cursor.move(command)
+    else if (command === 'press') cursor.press()
+    else if (command === 'draw') cursor.draw()
+    else if (command === 'hint') game.hint()
+    else if (command === 'undo') game.undo()
+    else if (command === 'redo') game.redo()
+    else if (command === 'menu') setOpen('menu')
+    else if (command === 'holdFinish' && phase === 'resolving') game.finish()
+    else if (command === 'finish' && phase === 'playing') game.finish()
+    else if (command === 'back' && !cursor.back()) {
+      if (state.cannotSave && !warned) setWarned(true)
+      else setQuiet(true)
+    }
+  }
+
+  const runController = (command: Command) => {
+    setHolding(command === 'holdFinish' && phase === 'playing' && !!state.offer)
+    if (command === 'letGo') return
+    jukebox.resume()
+    if (doors === 'closing') return
+    const box = dialogNow()
+    if (doors === 'closed') return command === 'press' ? void enter(false) : undefined
+    if (!box) return phase === 'won' ? void dispatchEvent(new Event(SKIP)) : run(command)
+    if (isArrow(command)) moveFocus(box, command, false)
+    else if (command === 'press') pressFocused(box, false)
+    // As if Esc had been pressed. After a win there is nothing to go back to.
+    else if ((command === 'back' || command === 'menu') && box instanceof HTMLDialogElement) box.dispatchEvent(new Event('cancel', { cancelable: true }))
+  }
+
+  const [controllers] = useState(() => new Controllers())
+  const onFrame = useRef((_now: number) => {})
+  onFrame.current = (now) => {
+    let pads: readonly (Pad | null)[]
+    try {
+      pads = navigator.getGamepads()
+    } catch {
+      return // A page around the game may forbid it.
+    }
+    const before = controllers.symbols
+    const commands = controllers.read(pads, now)
+    // One that just appeared shows its buttons, unless somebody is already playing in another way.
+    if (commands.length || (!before && controllers.symbols && doors === 'closed')) setShown(controllers.symbols)
+    for (const command of commands) runController(command)
+    if (!commands.length && !controllers.symbols && shown && shown !== 'keys') setShown(null)
+  }
+  useEffect(() => {
+    let frame = 0
+    const loop = (now: number) => {
+      onFrame.current(now)
+      frame = requestAnimationFrame(loop)
+    }
+    frame = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  // The mouse or a finger takes over.
+  const mouse = useRef({ x: 0, y: 0 })
+  useEffect(() => {
+    const from = { ...mouse.current }
+    const take = () => {
+      setShown(null)
+      cursor.hide()
+    }
+    const onMove = (e: PointerEvent) => {
+      mouse.current = { x: e.clientX, y: e.clientY }
+      if (shown && Math.hypot(e.clientX - from.x, e.clientY - from.y) > MOUSE_WAKES) take()
+    }
+    const onDown = () => {
+      jukebox.resume()
+      take()
+    }
+    addEventListener('pointermove', onMove)
+    addEventListener('pointerdown', onDown, true)
+    return () => {
+      removeEventListener('pointermove', onMove)
+      removeEventListener('pointerdown', onDown, true)
+    }
+  }, [shown])
+
   // Nobody reaches through closed doors, not with Tab either.
   const shut = doors === 'closed' || doors === 'closing'
 
   return (
-    <div className="rays flex h-dvh flex-col">
+    <div className={`rays flex h-dvh flex-col ${shown ? 'by-hand' : ''}`}>
       <header inert={shut} className="flex h-14 shrink-0 items-center gap-4 border-b border-gold/40 bg-night/60 px-4">
         <h1 className="mr-auto truncate pt-1 font-title text-xl text-gold sm:text-2xl">Liberty Solitaire</h1>
         <p className="hidden truncate pt-1 lg:block" data-testid="about">{about.join(' · ')}</p>
@@ -94,25 +230,34 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
             {!settings.music && <path d="M2 2l20 20" stroke="var(--color-gold)" strokeWidth="3" />}
           </svg>
         </button>
-        <button className="button px-3!" aria-label={t.menu} onClick={() => setOpen('menu')}>
+        <button className="button inline-flex items-center px-3!" aria-label={t.menu} onClick={() => setOpen('menu')}>
           <svg viewBox="0 0 24 24" className="-mt-1 size-6" aria-hidden="true"><path d="M2 5h20M5 12h14M8 19h8" stroke="currentColor" strokeWidth="2.5" /></svg>
+          <span className="max-sm:hidden"><Key shown={shown} command="menu" /></span>
         </button>
       </header>
       <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden">{about.join(' · ')}</p>
 
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
-      {doors === 'closed' ? <div className="flex-1" /> : <Table game={game} state={state} t={t} delay={doors === 'opening' ? 1000 : 0} />}
+      {doors === 'closed' ? <div className="flex-1" /> : <Table game={game} state={state} cursor={place} t={t} delay={doors === 'opening' ? 1000 : 0} />}
 
       <footer inert={shut} className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4" onMouseDown={keepFocus}>
         <div className="flex gap-2">
-          <button className="button px-3! sm:px-4.5!" disabled={phase === 'won' || phase === 'over' || !canUndo(session)} onClick={() => game.undo()}>{t.undo}</button>
-          <button className="button px-3! max-sm:hidden" disabled={phase !== 'playing' || !canRedo(session)} onClick={() => game.redo()}>{t.redo}</button>
-          <button className="button px-3! sm:px-4.5!" disabled={phase !== 'playing'} title={`${t.hint} (H)`} onClick={() => game.hint()}>{t.hint}</button>
+          <button className="button px-3! sm:px-4.5!" disabled={phase === 'won' || phase === 'over' || !canUndo(session)} onClick={() => game.undo()}>{t.undo}<Key shown={shown} command="undo" /></button>
+          <button className="button px-3! max-sm:hidden" disabled={phase !== 'playing' || !canRedo(session)} onClick={() => game.redo()}>{t.redo}<Key shown={shown} command="redo" /></button>
+          <button className="button px-3! sm:px-4.5!" disabled={phase !== 'playing'} title={`${t.hint} (H)`} onClick={() => game.hint()}>{t.hint}<Key shown={shown} command="hint" /></button>
         </div>
         {(state.offer || phase === 'resolving') ? (
-          <button className="button chosen text-lg" onClick={() => game.finish()}>{t.finish}</button>
+          <button className={`button chosen text-lg ${holding ? 'holding' : ''}`} onClick={() => game.finish()}>
+            {t.finish}<Key shown={shown} command="finish" />{shown && shown !== 'keys' && phase === 'playing' && <span className="ml-2 text-sm">{t.hold}</span>}
+          </button>
+        ) : shown && phase === 'playing' ? (
+          // What the two main buttons do right now.
+          <p className="hidden gap-5 pt-1 whitespace-nowrap md:flex" data-testid="legend">
+            <span>{place.held ? t.putDown : onStock ? t.drawCard : t.pickUp}<Key shown={shown} command="press" /></span>
+            {place.held ? <span>{t.putBack}<Key shown={shown} command="back" /></span> : !onStock && <span>{t.drawCard}<Key shown={shown} command="draw" /></span>}
+          </p>
         ) : <span />}
-        <button className="button justify-self-end px-3! sm:px-4.5!" onClick={newGame}>{t.newGame}</button>
+        <button className="button justify-self-end px-3! sm:px-4.5!" onClick={newGame}>{t.newGame}<Key shown={shown} command="new" /></button>
       </footer>
 
       {state.cannotSave && !warned && (
@@ -137,9 +282,9 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
         </div>
       )}
 
-      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} onNext={newGame} />}
+      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} symbols={shown} onNext={newGame} />}
 
-      <Doors state={doors} t={t} onEnter={enter} onArrive={arrive} />
+      <Doors state={doors} t={t} symbols={shown} elsewhere={elsewhere} onEnter={() => void enter(true)} onArrive={arrive} />
 
       {open === 'leave' && (
         <Dialog title={t.leaveTitle} onClose={close}>
@@ -164,6 +309,7 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
 
       {open === 'menu' && (
         <Dialog title={t.menu} onClose={close}>
+          <button className="button mb-6 w-full" onClick={() => { close(); newGame() }}>{t.newGame}</button>
           <h3 className="mb-2 font-semibold">{t.nextDeal}</h3>
           <div className="mb-2 grid grid-cols-2 gap-2">
             {([1, 3] as Draw[]).map((d) => (
@@ -185,16 +331,14 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
             <input type="checkbox" className="size-6 shrink-0 accent-gold" checked={settings.solvable} onChange={(e) => game.change({ solvable: e.target.checked })} />
             <span>{t.solvableOnly}<span className="block text-sm">{t.solvableNote}</span></span>
           </label>
-          <label className="mb-2 block font-semibold" htmlFor="language">{t.language}</label>
-          <select
-            id="language"
-            className="button mb-6 w-full"
-            value={settings.language ?? ''}
-            onChange={(e) => game.change({ language: LANGUAGES.find((l) => l === e.target.value) ?? null })}
-          >
-            <option value="">{t.system}</option>
-            {LANGUAGES.map((l) => <option key={l} value={l}>{LANGUAGE_NAMES[l]}</option>)}
-          </select>
+          <h3 className="mb-2 font-semibold">{t.language}</h3>
+          <div className="mb-6 grid grid-cols-3 gap-2" role="group" aria-label={t.language}>
+            {[null, ...LANGUAGES].map((l) => (
+              <button key={l} className={`button px-1! ${l ? '' : 'text-sm/tight'} ${settings.language === l ? 'chosen' : ''}`} aria-pressed={settings.language === l} onClick={() => game.change({ language: l })}>
+                {l ? LANGUAGE_NAMES[l] : t.system}
+              </button>
+            ))}
+          </div>
           <label className="mb-1 block font-semibold" htmlFor="volume">{t.music}: {t.volume}</label>
           <input
             id="volume" type="range" min="0" max="100" className="mb-6 h-11 w-full accent-gold"

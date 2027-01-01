@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { artDecoBack, PALETTE, sign } from '../art/art-deco/cards'
 import { HOUSES } from '../rules/klondike/rules'
 import type { Texts } from './languages'
+import { Key, type Shown } from './Key'
 import { calm } from './motion'
 
 export type DoorState = 'closed' | 'opening' | 'open' | 'closing'
@@ -66,12 +67,15 @@ function Dial() {
 interface Props {
   state: DoorState
   t: Texts
+  symbols: Shown
+  /** Another window plays. */
+  elsewhere: boolean
   onEnter: () => void
   /** The doors have arrived where their state leads. */
   onArrive: () => void
 }
 
-export function Doors({ state, t, onEnter, onArrive }: Props) {
+export function Doors({ state, t, symbols, elsewhere, onEnter, onArrive }: Props) {
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -114,9 +118,10 @@ export function Doors({ state, t, onEnter, onArrive }: Props) {
         <div className="h-[min(16vh,18vw)] pt-2"><Dial /></div>
         <p className="font-title text-[clamp(1.2rem,5vw,3.6rem)] text-gold">Solitaire</p>
       </div>
+      {elsewhere && <p className="absolute inset-x-4 bottom-[3vh] mx-auto max-w-lg bg-night px-4 py-2 text-center" role="status">{t.elsewhere}</p>}
       {state === 'closed' && (
         <button className="button chosen absolute! bottom-[11vh] left-1/2 min-w-52 -translate-x-1/2 py-3! font-title! text-2xl font-normal!" autoFocus onClick={onEnter}>
-          {t.enter}
+          {t.enter}<Key shown={symbols} command="press" />
         </button>
       )}
     </div>

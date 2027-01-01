@@ -322,3 +322,43 @@ describe('hints', () => {
     expect(hint).toBe('none')
   })
 })
+
+describe('two windows', () => {
+  it('the sleeping one saves nothing, and wakes up with what the other left', () => {
+    const storage = memory()
+    const first = start(storage)
+    const second = new Game({ storage, nextDeal: ({ level }) => ({ deal: 55, level, again: false }), now: () => 1000 }, false)
+    first.draw()
+    first.draw()
+    const saved = storage.data['liberty-solitaire/game']
+    first.sleep()
+    second.wake()
+    expect(second.state.deal).toBe(won.deal)
+    expect(second.state.session.at).toBe(2)
+    second.draw()
+    const later = storage.data['liberty-solitaire/game']
+    expect(later).not.toBe(saved)
+    first.draw()
+    expect(storage.data['liberty-solitaire/game']).toBe(later)
+  })
+  it('opening a second window behind closed doors touches nothing', () => {
+    const storage = memory()
+    new Game({ storage, nextDeal: ({ level }) => ({ deal: 55, level, again: false }), now: () => 1000 }, false)
+    vi.runAllTimers()
+    expect(storage.data).toEqual({})
+  })
+  it('falling asleep stops auto-resolve, and it can be finished later', () => {
+    const storage = memory()
+    const game = start(storage)
+    playAll(game)
+    game.finish()
+    vi.advanceTimersByTime(500)
+    game.sleep()
+    const { at } = game.state.session
+    vi.runAllTimers()
+    expect(game.state.session.at).toBe(at)
+    game.wake()
+    expect(game.state.phase).toBe('playing')
+    expect(game.state.offer).not.toBeNull()
+  })
+})

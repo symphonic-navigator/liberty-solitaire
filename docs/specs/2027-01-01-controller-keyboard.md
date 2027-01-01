@@ -1,6 +1,6 @@
 # Controller and full keyboard play
 
-Status: **waiting for Chris's review.**
+Status: **approved by Chris, 2027-01-01.** The cursor stops only at playable cards [D].
 
 Marks: **[D]** decided by Chris, **[P]** proposed by Lyra in the notes, **[C]** Claude's call in this spec. All but [D] is open to
 change. Builds on the [first round](2027-01-01-first-playable-klondike.md).
@@ -30,17 +30,19 @@ pointer with a stick: many presses for one move.
 - **The first place offered is the foundation,** if the card fits there; otherwise the nearest column. [C] So pressing A twice sends a
   card to its foundation, as the notes want it [P], at any speed and without a double-press timer. Where the card fits only in a
   column, A twice brings it there. Most moves are just that: **A, A.**
-- After a move the cursor stays with the moved card, or goes to the nearest place where something can be done. After drawing it
-  goes to the drawn card if that can be played, otherwise it stays where it is. [C]
+- After a move the cursor stays with the moved card, or goes to the nearest place where something can be done. After sending a card
+  home, it goes to the place nearest to where the card came from, because that is where something new lies open. [C]
+- After drawing with X or Space it goes to the drawn card if that can be played, otherwise it stays where it is. Drawing with A on
+  the stock keeps it on the stock, so that quick presses never play a card by accident. [C]
 - Left and right go from column to column and around the edge; up and down go through a column, and from its top to the upper row. Every
   place can be reached from every other. [C]
 - The cursor glides in about 100 ms and never makes anybody wait. It appears with the first arrow key or controller input and
   goes when the mouse moves. [C]
 - It doesn't judge: it stops at a pointless legal move as well. For advice there is the hint. [C]
 
-**What this gives away:** a card without the cursor has no move. Everything needed to see that lies open on the table, hints are
-free already, and our convention is to show players what they can do. So I recommend it. The other way: the cursor stops at
-every face-up card, and a card without a move just doesn't rise. That hides the moves, and costs more presses.
+**What this gives away:** a card that the cursor skips has no move. Chris chose this [D] over a cursor that stops at every face-up
+card, because it takes few presses, everything needed to see it lies open on the table, and our convention is to show players
+what they can do.
 
 ## Controls
 
@@ -59,7 +61,8 @@ every face-up card, and a card without a move just doesn't rise. That hides the 
 
 - The layout is Lyra's. [P] All of today's keys stay. Held directions repeat; a stick counts from half its way on.
 - **The menu and all messages** work with both: up and down go through the buttons, left and right change a value, A presses, B closes.
-  The menu gets a "New game" button at its top, because a controller has no spare button for it. [C]
+  The menu gets a "New game" button at its top, because a controller has no spare button for it. The language becomes a row of
+  buttons, because a browser's own list can't be opened by controller. [C]
 - The link to GitHub is skipped by the controller. Browsers let nobody open a new page that way reliably. [C]
 - Screen readers are told where the cursor is and which card is held. [C]
 
@@ -75,7 +78,9 @@ every face-up card, and a card without a move just doesn't rise. That hides the 
 
 - **All connected controllers are read in every frame,** never only index 0. [D] Buttons of all are merged; for the stick, controllers
   with `standard` mapping go first. This is the studio's convention.
-- A button that is already down when a controller appears does nothing until it was let go. So a ghost with a stuck button can't play. [C]
+- A button that is already down when a controller appears does nothing until it was let go. So a ghost with a stuck button
+  can't play. Since browsers hide a controller until its first press, that first press only wakes it: the doors then show the
+  button to press. [C]
 - Controllers without `standard` mapping get the same button numbers. Some will then have wrong buttons. Settings for
   this are not in this round. [C]
 
