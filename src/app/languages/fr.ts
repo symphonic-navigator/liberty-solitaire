@@ -25,6 +25,8 @@ const fr: Texts = {
   enter: 'Monter',
   music: 'Musique',
   volume: 'Volume',
+  musicBy: 'Musique créée avec ElevenLabs',
+  source: 'Code source sur GitHub',
   lostTitle: 'Les lumières s’éteignent.',
   lostText: 'Cette partie est perdue : aucun coup ne peut plus retourner de carte. Tu peux annuler et essayer autrement.',
   wonTitle: 'Décollage !',

@@ -25,6 +25,8 @@ const it: Texts = {
   enter: 'Sali',
   music: 'Musica',
   volume: 'Volume',
+  musicBy: 'Musica creata con ElevenLabs',
+  source: 'Codice sorgente su GitHub',
   lostTitle: 'Si spengono le luci.',
   lostText: 'Questa partita è persa: nessuna mossa può scoprire un’altra carta. Puoi annullare e provare in un altro modo.',
   wonTitle: 'Decollo!',

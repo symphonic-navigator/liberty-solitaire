@@ -134,6 +134,8 @@ test('asks before it leaves a running game, and switches language and draw mode'
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: 'Menu' }).click()
+  await expect(page.getByText('Music made with ElevenLabs')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Source code on GitHub' })).toHaveAttribute('href', 'https://github.com/symphonic-navigator/liberty-solitaire')
   await page.getByRole('button', { name: /Draw 3/ }).click()
   await page.getByLabel('Language').selectOption('de')
   await expect(page.getByText('Ab dem nächsten Blatt')).toBeVisible()

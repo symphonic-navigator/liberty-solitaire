@@ -25,6 +25,8 @@ const de: Texts = {
   enter: 'Einsteigen',
   music: 'Musik',
   volume: 'Lautstärke',
+  musicBy: 'Musik gemacht mit ElevenLabs',
+  source: 'Quellcode auf GitHub',
   lostTitle: 'Die Lichter gehen aus.',
   lostText: 'Dieses Spiel ist verloren: Kein Zug kann noch eine Karte aufdecken. Du kannst Züge zurücknehmen und es anders versuchen.',
   wonTitle: 'Abgehoben!',

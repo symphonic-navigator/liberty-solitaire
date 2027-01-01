@@ -166,6 +166,10 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
           <p>{t.played}: {number(record.played)} · {t.won}: {number(record.won)}</p>
           <p className="mb-6">{say(t.dealNumber, { deal: String(deal) })}</p>
           <button className="button w-full" onClick={close}>{t.close}</button>
+          <p className="mt-5 text-center text-base/relaxed">
+            {t.musicBy}<br />
+            <a className="text-gold underline underline-offset-4" href="https://github.com/symphonic-navigator/liberty-solitaire" target="_blank" rel="noopener">{t.source}</a>
+          </p>
         </Dialog>
       )}
     </div>

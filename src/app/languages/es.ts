@@ -25,6 +25,8 @@ const es: Texts = {
   enter: 'Subir',
   music: 'Música',
   volume: 'Volumen',
+  musicBy: 'Música creada con ElevenLabs',
+  source: 'Código fuente en GitHub',
   lostTitle: 'Se apagan las luces.',
   lostText: 'Esta partida está perdida: ningún movimiento puede destapar otra carta. Puedes deshacer e intentarlo de otra forma.',
   wonTitle: '¡Despegue!',

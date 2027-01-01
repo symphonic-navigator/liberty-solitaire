@@ -51,6 +51,6 @@ Another language is one more file in `src/app/languages`.
 
 ## License
 
-[MPL 2.0](LICENSE) for everything **except the music**: the songs in [src/app/music](src/app/music) are not for reuse, see the
+[MPL 2.0](LICENSE) for everything **except the music**: the songs in [src/app/music](src/app/music), made with ElevenLabs, are not for reuse, see the
 [notice](src/app/music/NOTICE.md). The fonts Limelight and Josefin Sans are under the SIL Open Font License; the texts are in
 [public/licenses](public/licenses) and ship with the game.

@@ -23,6 +23,8 @@ const en = {
   enter: 'Step in',
   music: 'Music',
   volume: 'Volume',
+  musicBy: 'Music made with ElevenLabs',
+  source: 'Source code on GitHub',
   lostTitle: 'The lights go out.',
   lostText: 'This game is lost: no move can turn over another card. You can undo and try another way.',
   wonTitle: 'Lift-off!',
