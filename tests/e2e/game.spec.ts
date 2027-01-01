@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { applySteps, type Move, type Table } from '../../src/engine/table'
 import { klondike } from '../../src/rules/klondike/rules'
-import { LOST_DEAL, playHastily } from '../support/hasty'
+import { BLOCKED_DEAL, LOST_DEAL, playByHints, playHastily } from '../support/hasty'
 import list from '../../src/app/deals/klondike.json' with { type: 'json' }
 import won from '../support/won-game.json' with { type: 'json' }
 
@@ -197,6 +197,15 @@ test('a lost game says so, and undo leads out of it', async ({ page }) => {
   await expect(page.locator('.lost')).toHaveCount(0)
 })
 
+test('a game with every card face up and a blocked stock says that it is lost', async ({ page }) => {
+  const { moves } = playByHints(BLOCKED_DEAL, 3)
+  await page.addInitScript((save) => localStorage.setItem('liberty-solitaire/game', save),
+    JSON.stringify({ rules: 'klondike', version: 1, deal: BLOCKED_DEAL, draw: 3, counted: true, at: moves.length, moves }))
+  await page.goto('/')
+  await enter(page)
+  await expect(page.getByRole('alert')).toContainText('every card is face up')
+})
+
 test('levels, odds and points: chosen in the menu, shown with the next deal', async ({ page }) => {
   await open(page)
   const about = page.getByTestId('about')
@@ -239,6 +248,28 @@ for (const [kind, text] of truths) {
     await expect(page.locator('[data-pile=stock]')).toHaveCount(24)
   })
 }
+
+test('in a game that only looks stuck, a hint lights up a card on its foundation, and it can be taken back', async ({ page }) => {
+  const { moves, table } = playByHints(1466, 1)
+  await page.addInitScript((save) => localStorage.setItem('liberty-solitaire/game', save),
+    JSON.stringify({ rules: 'klondike', version: 1, deal: 1466, draw: 1, counted: true, at: moves.length, moves }))
+  await page.goto('/')
+  await enter(page)
+  await page.keyboard.press('h')
+  const lit = page.locator('.card.hinted')
+  await expect(lit).toHaveCount(1)
+  const pile = await lit.getAttribute('data-pile')
+  expect(['sun', 'comet', 'moon', 'star']).toContain(pile)
+  const home = page.locator(`[data-pile=${pile}]`)
+  await expect(home).toHaveCount(table[pile!]!.length)
+  const from = (await lit.boundingBox())!
+  const to = (await page.locator('[data-slot].border-petrol, .card.aim').first().boundingBox())!
+  await page.mouse.move(from.x + 20, from.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 30, to.y + 30, { steps: 5 })
+  await page.mouse.up()
+  await expect(home).toHaveCount(table[pile!]!.length - 1)
+})
 
 test('a hint lights up cards and their place, until the next move', async ({ page }) => {
   await open(page)

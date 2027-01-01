@@ -26,6 +26,7 @@ const en = {
   source: 'Source code on GitHub',
   lostTitle: 'The lights go out.',
   lostText: 'This game is lost: no move can turn over another card. You can undo and try another way.',
+  lostTextOpen: 'This game is lost: every card is face up, but they can no longer all go home. You can undo and try another way.',
   wonTitle: 'Lift-off!',
   wonText: 'Four towers, and the sky is yours.',
   hint: 'Hint',

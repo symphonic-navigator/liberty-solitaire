@@ -28,6 +28,7 @@ const de: Texts = {
   source: 'Quellcode auf GitHub',
   lostTitle: 'Die Lichter gehen aus.',
   lostText: 'Dieses Spiel ist verloren: Kein Zug kann noch eine Karte aufdecken. Du kannst Züge zurücknehmen und es anders versuchen.',
+  lostTextOpen: 'Dieses Spiel ist verloren: Alle Karten sind aufgedeckt, aber sie kommen nicht mehr alle nach Hause. Du kannst Züge zurücknehmen und es anders versuchen.',
   wonTitle: 'Abgehoben!',
   wonText: 'Vier Türme, und der Himmel gehört dir.',
   hint: 'Tipp',
