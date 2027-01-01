@@ -1,0 +1,192 @@
+import { expect, test, type Page } from '@playwright/test'
+import { applySteps, type Move, type Table } from '../../src/engine/table'
+import { klondike } from '../../src/rules/klondike/rules'
+import { LOST_DEAL, playHastily } from '../support/hasty'
+import won from '../support/won-game.json' with { type: 'json' }
+
+const moves = won.moves as Move[]
+const options = { draw: 1 as const }
+
+/** Steps through the lift doors. */
+async function enter(page: Page) {
+  await page.getByRole('button', { name: 'Step in' }).click()
+  await expect(page.getByTestId('doors')).toHaveCount(0)
+}
+
+/** Opens the game with a known deal, by steering the browser's random numbers. */
+async function open(page: Page, deal = won.deal) {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+  await page.addInitScript((n) => {
+    crypto.getRandomValues = ((a: Uint32Array) => a.fill(n - 1)) as typeof crypto.getRandomValues
+  }, deal)
+  await page.goto('/')
+  await enter(page)
+  await expect(page.locator('[data-card]')).toHaveCount(52)
+  return errors
+}
+
+const box = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!
+
+/** Nothing moves any more, so what is measured is where it will be pressed. */
+const still = (page: Page) => expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0)
+
+async function drag(page: Page, table: Table, { from, to, count }: Move) {
+  await still(page)
+  const card = table[from]!.at(-count)!
+  const a = await box(page, `[data-card="${card.id}"]`)
+  const top = table[to]!.at(-1)
+  const b = await box(page, top ? `[data-card="${top.id}"]` : `[data-slot="${to}"]`)
+  const grip = { x: a.width / 2, y: a.height * 0.06 }
+  await page.mouse.move(a.x + grip.x, a.y + grip.y)
+  await page.mouse.down()
+  await page.mouse.move(b.x + grip.x + 3, b.y + grip.y + 12, { steps: 4 })
+  await page.mouse.up()
+}
+
+
+async function playAll(page: Page) {
+  let table = klondike.deal(won.deal, options)
+  for (const move of moves) {
+    if (move.from === 'stock' || move.to === 'stock') {
+      const { x, y } = await box(page, '[data-slot=stock]')
+      await page.mouse.click(x + 20, y + 20)
+    } else await drag(page, table, move)
+    table = applySteps(table, klondike.steps(table, move, options)!)
+    const top = table[move.to]!.at(-1)!
+    await expect(page.locator(`[data-card="${top.id}"]`)).toHaveAttribute('data-pile', move.to)
+  }
+}
+
+test('a full game, played with the mouse, is won and the score goes up', async ({ page }) => {
+  const errors = await open(page)
+  await expect(page.getByTestId('score')).toHaveAttribute('data-value', '0')
+  await expect(page.getByRole('button', { name: 'Finish' })).toHaveCount(0)
+  await playAll(page)
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.keyboard.press('f')
+  await expect(page.getByTestId('launch')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await page.waitForTimeout(600)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('alertdialog')).toContainText('+1,000')
+  await expect(page.getByTestId('score')).toHaveAttribute('data-value', '1000')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'New game' }).click()
+  await expect(page.locator('[data-pile=stock]')).toHaveCount(24)
+  await expect(page.getByTestId('doors')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByTestId('score')).toHaveAttribute('data-value', '1000')
+  expect(errors).toEqual([])
+})
+
+test('a game left in the middle is there again', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Control+z')
+  await page.reload()
+  await enter(page)
+  await expect(page.locator('[data-pile=waste]')).toHaveCount(1)
+  await page.keyboard.press('Control+Shift+z')
+  await expect(page.locator('[data-pile=waste]')).toHaveCount(2)
+})
+
+test('an illegal move glides back, and Escape drops a held card', async ({ page }) => {
+  await open(page)
+  const table = klondike.deal(won.deal, options)
+  // The Pilot on column 3 has no business on a foundation.
+  const card = `[data-card="${table.column3!.at(-1)!.id}"]`
+  await still(page)
+  const home = await box(page, card)
+  await drag(page, table, { from: 'column3', to: 'star', count: 1 })
+  await expect.poll(async () => (await box(page, card)).x).toBeCloseTo(home.x, 0)
+  await page.mouse.move(home.x + 20, home.y + 10)
+  await page.mouse.down()
+  await page.mouse.move(home.x + 300, home.y + 50, { steps: 3 })
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await box(page, card)).x).toBeCloseTo(home.x, 0)
+  await page.mouse.up()
+  await expect(page.locator(card)).toHaveAttribute('data-pile', 'column3')
+})
+
+test('a double click sends a card home', async ({ page }) => {
+  await open(page)
+  await still(page)
+  const homeMove = moves.findIndex((m) => ['sun', 'comet', 'moon', 'star'].includes(m.to))
+  let table = klondike.deal(won.deal, options)
+  for (const move of moves.slice(0, homeMove)) {
+    if (move.from === 'stock') await page.keyboard.press('Space')
+    else await drag(page, table, move)
+    table = applySteps(table, klondike.steps(table, move, options)!)
+  }
+  const { from, to } = moves[homeMove]!
+  const card = page.locator(`[data-card="${table[from]!.at(-1)!.id}"]`)
+  await card.dblclick()
+  await expect(card).toHaveAttribute('data-pile', to)
+})
+
+test('asks before it leaves a running game, and switches language and draw mode', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('n')
+  await expect(page.getByRole('dialog')).toContainText('Start a new game?')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await expect(page.getByText('Music made with ElevenLabs')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Source code on GitHub' })).toHaveAttribute('href', 'https://github.com/symphonic-navigator/liberty-solitaire')
+  await page.getByRole('button', { name: /Draw 3/ }).click()
+  await page.getByLabel('Language').selectOption('de')
+  await expect(page.getByText('Ab dem nächsten Blatt')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('n')
+  await page.getByRole('dialog').getByRole('button', { name: 'Neues Spiel' }).click()
+  await page.keyboard.press('Space')
+  await expect(page.locator('[data-pile=waste]')).toHaveCount(3)
+})
+
+test('runs where the browser keeps nothing', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('denied') } }))
+  await open(page)
+  await expect(page.getByRole('alert')).toContainText('You can play all the same.')
+  await page.keyboard.press('Space')
+  await expect(page.locator('[data-pile=waste]')).toHaveCount(1)
+})
+
+test('fast clicks on the stock all count', async ({ page }) => {
+  await open(page)
+  await still(page)
+  const { x, y } = await box(page, '[data-slot=stock]')
+  for (let i = 0; i < 5; i++) await page.mouse.click(x + 20, y + 20)
+  await expect(page.locator('[data-pile=waste]')).toHaveCount(5)
+})
+
+test('with reduced motion a win shows its final picture at once, and a new game follows', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript((save) => {
+    if (!localStorage.getItem('liberty-solitaire/game')) localStorage.setItem('liberty-solitaire/game', save)
+  }, JSON.stringify({ rules: 'klondike', version: 1, deal: won.deal, draw: 1, counted: true, at: moves.length, moves }))
+  await page.goto('/')
+  await enter(page)
+  await page.keyboard.press('f')
+  await page.keyboard.press('f')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'New game' }).click()
+  await expect(page.getByTestId('launch')).toHaveCount(0)
+  await expect(page.locator('[data-pile=stock]')).toHaveCount(24)
+})
+
+test('a lost game says so, and undo leads out of it', async ({ page }) => {
+  const played = playHastily(LOST_DEAL)
+  await page.addInitScript((save) => localStorage.setItem('liberty-solitaire/game', save),
+    JSON.stringify({ rules: 'klondike', version: 1, deal: LOST_DEAL, draw: 1, counted: true, at: played.length, moves: played }))
+  await page.goto('/')
+  await enter(page)
+  const message = page.getByRole('alert')
+  await expect(message).toContainText('This game is lost')
+  await message.getByRole('button', { name: 'Close' }).click()
+  await page.keyboard.press('Space')
+  await expect(message).toHaveCount(0)
+  for (let i = 0; i < played.length; i++) await page.keyboard.press('Control+z')
+  await expect(page.locator('.lost')).toHaveCount(0)
+})

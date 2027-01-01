@@ -1,0 +1,102 @@
+import { useEffect, useRef, useState } from 'react'
+import { HOUSES } from '../rules/klondike/rules'
+import type { GameState } from './game'
+import type { Jukebox } from './jukebox'
+import { say, type Texts } from './languages'
+import { drawLaunch, FIRST_IGNITION, LAUNCH_LENGTH } from './launch'
+import { calm } from './motion'
+import { pointsFor, scoreOf } from './record'
+import { Score } from './Score'
+
+interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; onNext: () => void }
+
+/** The last card flies home before the posters grow. */
+const LANDING = 0.35
+
+export function Win({ state, t, language, jukebox, onNext }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const time = useRef(-LANDING)
+  const [done, setDone] = useState(calm)
+  const [counted, setCounted] = useState(false)
+  const { wins } = state.record
+
+  useEffect(() => jukebox.launch(done ? 0 : LANDING + FIRST_IGNITION), [])
+
+  // The score rolls up where it can be seen: here, not behind the launch.
+  useEffect(() => {
+    if (!done) return
+    const timer = setTimeout(() => setCounted(true), 500)
+    return () => clearTimeout(timer)
+  }, [done])
+
+  useEffect(() => {
+    const cards = HOUSES.map((house) => document.querySelector(`[data-slot=${house}]`)!.getBoundingClientRect())
+    const c = canvas.current!.getContext('2d')!
+    if (done) time.current = Math.max(time.current, LAUNCH_LENGTH)
+    let last = performance.now()
+    const still = calm()
+    let frame = 0
+    const draw = (now: number) => {
+      // A hidden window does not skip the show.
+      time.current += Math.min(0.05, Math.max(0, now - last) / 1000)
+      last = now
+      // The picture follows the music, gently, so that the towers ignite on the beat.
+      const since = jukebox.sinceLiftOff()
+      if (since !== null && !done) {
+        const off = FIRST_IGNITION + since - time.current
+        if (Math.abs(off) < 1) time.current += off * 0.1
+      }
+      const { clientWidth: w, clientHeight: h } = canvas.current!
+      const density = Math.min(2, devicePixelRatio)
+      if (canvas.current!.width !== Math.round(w * density) || canvas.current!.height !== Math.round(h * density)) {
+        canvas.current!.width = Math.round(w * density)
+        canvas.current!.height = Math.round(h * density)
+      }
+      c.setTransform(density, 0, 0, density, 0, 0)
+      if (time.current >= 0) drawLaunch(c, still ? LAUNCH_LENGTH : time.current, w, h, cards)
+      if (!done && time.current >= LAUNCH_LENGTH) setDone(true)
+      if (!still) frame = requestAnimationFrame(draw)
+    }
+    draw(last)
+    if (still) addEventListener('resize', redraw)
+    function redraw() { draw(performance.now()) }
+    return () => {
+      cancelAnimationFrame(frame)
+      removeEventListener('resize', redraw)
+    }
+  }, [done])
+
+  useEffect(() => {
+    if (done) return
+    const skip = (e: Event) => {
+      // The press that started it all may still be under way.
+      if (time.current < 0) return
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      setDone(true)
+    }
+    addEventListener('keydown', skip, true)
+    addEventListener('pointerdown', skip, true)
+    return () => {
+      removeEventListener('keydown', skip, true)
+      removeEventListener('pointerdown', skip, true)
+    }
+  }, [done])
+
+  return (
+    <div className="fixed inset-0 z-2500 grid place-items-center" data-testid="launch">
+      <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden="true" />
+      {done && (
+        <div className="framed relative mx-4 mt-[30vh] px-8 py-7 text-center sm:px-14" role="alertdialog" aria-label={t.wonTitle}>
+          <h2 className="font-title text-4xl text-gold sm:text-6xl">{t.wonTitle}</h2>
+          <p className="mt-3 text-lg">{t.wonText}</p>
+          <p className="my-3 font-title text-3xl text-gold">+{say(t.points, { points: pointsFor(state.draw).toLocaleString(language) })}</p>
+          <div className="mb-5 flex justify-center">
+            <Score value={scoreOf(counted ? wins : wins.slice(0, -1))} label={t.score} language={language} />
+          </div>
+          <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}</button>
+        </div>
+      )}
+    </div>
+  )
+}
