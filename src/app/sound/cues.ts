@@ -1,7 +1,7 @@
 // Which sounds belong to what just happened on the table. Knows nothing of loudspeakers.
-import type { House } from '../../engine/table'
-import { HOUSES } from '../../rules/klondike/rules'
+import type { House, Table } from '../../engine/table'
 import type { GameState } from '../game'
+import { kindOf } from '../games'
 import type { Sound } from './synth'
 
 export interface Cue {
@@ -16,7 +16,8 @@ export interface Cue {
 const LANDS = 0.06
 const RIPPLE = 0.045
 const FULL = 13
-const isHouse = (pile: string): pile is House => (HOUSES as readonly string[]).includes(pile)
+/** The house of the tower that stands here. */
+const houseAt = (table: Table, pile: string): House => table[pile]!.at(-1)!.house
 
 /** Card by card. */
 const ripple = (sound: Sound, count: number, at: number, gain = 1): Cue[] =>
@@ -24,7 +25,7 @@ const ripple = (sound: Sound, count: number, at: number, gain = 1): Cue[] =>
 
 export function cuesOf(before: GameState, after: GameState): Cue[] {
   // A new deal has its own sounds, in time with the cards.
-  if (before.dealt !== after.dealt) return []
+  if (before.dealt !== after.dealt || before.game !== after.game || before.lesson?.at !== after.lesson?.at) return []
   const cues = moved(before, after)
   const isDark = ({ lost, phase }: GameState) => lost || phase === 'over'
   if (isDark(after) && !isDark(before)) cues.push({ sound: 'dark' })
@@ -32,7 +33,8 @@ export function cuesOf(before: GameState, after: GameState): Cue[] {
   return cues
 }
 
-function moved({ session: old }: GameState, { session, phase }: GameState): Cue[] {
+function moved({ session: old }: GameState, { game, session, phase }: GameState): Cue[] {
+  const { homes } = kindOf(game).board
   if (session === old || session.at === old.at) return []
   // Undo and redo only go through moves already played. They sound like an echo of them.
   if (session.played === old.played) {
@@ -45,20 +47,24 @@ function moved({ session: old }: GameState, { session, phase }: GameState): Cue[
   if (old.at && session.played[old.at - 1] !== old.played[old.at - 1]) return []
   // Auto-resolve jumped to its end: each tower that it completed rings out.
   if (session.at > old.at + 1) {
-    const done = HOUSES.filter((house) => session.table[house]!.length === FULL && old.table[house]!.length < FULL)
-    return done.map((house, i) => ({ sound: `chord-${house}`, at: i * 0.11, gain: 0.8 }))
+    const done = homes.filter((home) => session.table[home]!.length === FULL && old.table[home]!.length < FULL)
+    return done.map((home, i) => ({ sound: `chord-${houseAt(session.table, home)}`, at: i * 0.11, gain: 0.8 }))
   }
   const { move, steps } = session.played[session.at - 1]!
   const fast = phase === 'resolving'
   if (move.to === 'stock') return [{ sound: 'riffle', gain: fast ? 0.5 : 1 }]
-  if (move.from === 'stock') return ripple('slide', move.count, 0, fast ? 0.4 : 1)
   const cues: Cue[] = []
-  if (isHouse(move.to)) {
+  if (move.from === 'stock') cues.push(...ripple('slide', move.count, 0, fast ? 0.4 : 1))
+  else if (homes.includes(move.to)) {
+    const house = houseAt(session.table, move.to)
     const floor = session.table[move.to]!.length
-    cues.push({ sound: `tower-${move.to}-${floor}`, at: LANDS })
+    cues.push({ sound: `tower-${house}-${floor}`, at: LANDS })
     if (!fast) cues.push({ sound: 'put', at: LANDS, gain: 0.5 })
-    if (floor === FULL) cues.push({ sound: `chord-${move.to}`, at: LANDS + 0.1 })
+    if (floor === FULL) cues.push({ sound: `chord-${house}`, at: LANDS + 0.1 })
   } else cues.push(...ripple('put', move.count, LANDS, fast ? 0.5 : 1))
+  // A whole run that left by itself. In Spider that is a finished tower.
+  const towers = homes.includes(move.to) ? [] : steps.flatMap((s) => (s.kind === 'move' && homes.includes(s.to) ? [houseAt(session.table, s.to)] : []))
+  towers.forEach((house, i) => cues.push({ sound: `chord-${house}`, at: LANDS + 0.12 + i * 0.25 }))
   if (steps.some((s) => s.kind === 'turn')) cues.push({ sound: 'flip', at: LANDS + 0.05, gain: fast ? 0.4 : 0.8 })
   return cues
 }

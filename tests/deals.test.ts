@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { LEVELS, levelOf, oddsOf, pickDeal, rate, verdictOf } from '../src/app/deals'
+import { klondikeDeals as deals, rate } from '../src/app/deals/klondike'
+import { LEVELS } from '../src/app/deals/list'
+import { klondikeKind } from '../src/app/games/klondike'
 import list from '../src/app/deals/klondike.json'
 import { klondike as k, type Draw } from '../src/rules/klondike/rules'
 import { solve } from '../src/solver/solve'
@@ -23,7 +25,7 @@ describe('the list of deals', () => {
   it.each(LEVELS)('%s: has exactly the odds that are shown', (level) => {
     for (const draw of DRAWS) {
       const { unwinnable } = list[draw].levels[level]
-      expect(oddsOf(draw, level)).toBe(ODDS[level])
+      expect(deals.oddsOf(draw, level)).toBe(ODDS[level])
       expect(3000 / unwinnable.length).toBe(ODDS[level])
     }
   })
@@ -42,7 +44,7 @@ describe('the list of deals', () => {
           const all = numbers(list[draw].levels[level][kind])
           for (let i = 0; i < 3; i++) {
             const deal = all[pick(all.length)]!
-            expect(verdictOf(deal, draw)).toBe(truth)
+            expect(deals.verdictOf(deal, draw)).toBe(truth)
             expect(solve(k.deal(deal, { draw }), { draw }, 200_000).answer, `deal ${deal}, draw ${draw}`).toBe(truth)
           }
         }
@@ -51,19 +53,19 @@ describe('the list of deals', () => {
     for (const draw of DRAWS)
       for (const level of LEVELS)
         for (const deal of numbers(list[draw].levels[level].winnable).slice(0, 4)) expect(rate(deal, draw), `deal ${deal}`).toBe(level)
-    expect(LEVELS).toContain(levelOf(4_000_000_000, 1))
+    expect(LEVELS).toContain(klondikeKind.levelOf(4_000_000_000, 1))
   })
 })
 
 describe('the next deal', () => {
-  const deal = (solvable: boolean, seen = new Set<number>()) => pickDeal({ draw: 1, level: 'hard', solvable }, seen, chance)
+  const deal = (solvable: boolean, seen = new Set<number>()) => deals.pick({ mode: 1, level: 'hard', solvable }, seen, chance)
   it('comes with the odds that are shown', () => {
     let lost = 0
-    for (let i = 0; i < 3000; i++) if (verdictOf(deal(false).deal, 1) === 'no') lost++
+    for (let i = 0; i < 3000; i++) if (deals.verdictOf(deal(false).deal, 1) === 'no') lost++
     expect(lost / 3000).toBeCloseTo(1 / 5, 1)
   })
   it('can always be won under "solvable deals only"', () => {
-    for (let i = 0; i < 500; i++) expect(verdictOf(deal(true).deal, 1)).toBe('yes')
+    for (let i = 0; i < 500; i++) expect(deals.verdictOf(deal(true).deal, 1)).toBe('yes')
   })
   it('was not played before, and the odds hold even after many solvable games', () => {
     const winnable = numbers(list[1].levels.hard.winnable)
@@ -73,7 +75,7 @@ describe('the next deal', () => {
       const next = deal(false, seen)
       expect(seen.has(next.deal)).toBe(false)
       expect(next.again).toBe(false)
-      if (verdictOf(next.deal, 1) === 'no') lost++
+      if (deals.verdictOf(next.deal, 1) === 'no') lost++
     }
     expect(lost / 2000).toBeCloseTo(1 / 5, 1)
   })
@@ -81,7 +83,7 @@ describe('the next deal', () => {
     const seen = new Set(numbers(list[1].levels.hard.unwinnable))
     const next = Array.from({ length: 200 }, () => deal(false, seen))
     expect(next.every((d) => d.again)).toBe(true)
-    expect(new Set(next.map((d) => verdictOf(d.deal, 1)))).toEqual(new Set(['yes', 'no']))
+    expect(new Set(next.map((d) => deals.verdictOf(d.deal, 1)))).toEqual(new Set(['yes', 'no']))
     expect(deal(true, seen).again).toBe(false)
   })
 })

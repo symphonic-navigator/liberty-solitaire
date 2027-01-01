@@ -1,19 +1,17 @@
 import { begin, canRedo, canUndo, play, redo, undo, type Session } from '../engine/session'
-import type { Move } from '../engine/table'
-import { resolve } from '../rules/klondike/resolve'
-import { klondike, type Draw } from '../rules/klondike/rules'
-import { easeOf, suggest } from '../solver/player'
-import { searchWay, searchWayOn } from '../solver/reveal'
-import { searchWin } from '../solver/solve'
-import { levelOf, verdictOf, type Choice, type Dealt, type Level } from './deals'
-import { EMPTY_RECORD, pointsFor, type GameRecord, type Win } from './record'
+import type { Move, Step, Table } from '../engine/table'
+import type { Choice, Dealt, Level } from './deals/list'
+import { KINDS, kindOf } from './games'
+import type { GameId, Kind } from './games/kind'
+import { EMPTY_RECORD, pointsFor, scoreOf, type GameRecord, type Win } from './record'
 import { Saves, type Settings, type Storage } from './saves'
 
 export type { Storage } from './saves'
 
 export interface GameState {
+  readonly game: GameId
   readonly deal: number
-  readonly draw: Draw
+  readonly mode: number
   readonly session: Session
   readonly phase: 'playing' | 'resolving' | 'won' | 'over'
   readonly level: Level
@@ -29,7 +27,14 @@ export interface GameState {
   readonly offer: readonly Move[] | null
   /** No sequence of moves can turn over another card or, with every card face up, win. */
   readonly lost: boolean
+  /** A click on the stock did nothing, because an empty column has to be filled first. */
+  readonly blocked: boolean
+  /** The tutorial: which of its tables this is, and whether its moves are made. The game behind it waits. */
+  readonly lesson: { readonly at: number; readonly done: boolean } | null
+  /** Of this game. */
   readonly record: GameRecord
+  /** What the other games have brought. */
+  readonly otherScore: number
   readonly settings: Settings
   readonly cannotSave: boolean
   /** Counts the deals, so that the table knows when to deal the cards anew. 0 is a game taken up again. */
@@ -38,7 +43,7 @@ export interface GameState {
 
 interface Needs {
   readonly storage: Storage
-  readonly nextDeal: (choice: Choice, seen: ReadonlySet<number>) => Dealt
+  readonly nextDeal: (choice: Choice & { readonly game: GameId }, seen: ReadonlySet<number>) => Dealt
   readonly now: () => number
 }
 
@@ -57,12 +62,16 @@ const MOST_FOR_WAY = 60_000
 /** For a deal that isn't in the list. About two seconds of thinking. */
 const MOST_FOR_TRUTH = 300_000
 
+/** All empty cells are alike, and so are all empty columns. */
+const isLike = (table: Table, a: Move, b: Move) =>
+  isSame(a, b) || (isSame(a, { ...b, to: a.to }) && !table[a.to]?.length && !table[b.to]?.length && a.to.slice(0, -1) === b.to.slice(0, -1))
 const isSame = (a: Move, b: Move) => a.from === b.from && a.to === b.to && a.count === b.count
-const isDraw = (move: Move) => move.from === 'stock' || move.to === 'stock'
 
 /** What a win of this game brings. */
-export const gainOf = ({ draw, level, solvable, again }: Pick<GameState, 'draw' | 'level' | 'solvable' | 'again'>) =>
-  solvable || again ? 0 : pointsFor(draw, level)
+export const gainOf = ({ game, mode, level, solvable, again }: Pick<GameState, 'game' | 'mode' | 'level' | 'solvable' | 'again'>) =>
+  solvable || again ? 0 : pointsFor(kindOf(game), mode, level)
+/** Across all games. `wins`: of the one on the table. */
+export const totalOf = ({ game, record, otherScore }: GameState, wins = record.wins) => otherScore + scoreOf(kindOf(game), wins)
 
 /** The whole game without a screen: the table on the page only shows this state and calls these methods. */
 export class Game {
@@ -102,28 +111,87 @@ export class Game {
     clearTimeout(this.searching)
   }
 
-  private load(): GameState {
-    const settings = this.saves.settings()
-    const record = this.saves.record() ?? EMPTY_RECORD
-    const saved = this.saves.game()
+  get kind(): Kind {
+    return kindOf(this.state.game)
+  }
+
+  private load(game = this.saves.lastGame()): GameState {
+    const kind = kindOf(game)
+    const settings = this.saves.settings(game)
+    const record = this.saves.record(game) ?? EMPTY_RECORD
+    const saved = this.saves.game(game)
     this.counted = saved?.counted ?? false
     this.way = null
     const next = saved
-      ? { deal: saved.deal, level: saved.level ?? levelOf(saved.deal, saved.draw), again: saved.again }
-      : this.needs.nextDeal(settings, new Set(record.seen))
-    const draw = saved?.draw ?? settings.draw
-    const session = saved?.session ?? begin(klondike.deal(next.deal, { draw }))
+      ? { deal: saved.deal, level: saved.level ?? kind.levelOf(saved.deal, saved.mode), again: saved.again }
+      : this.needs.nextDeal({ ...settings, game }, new Set(record.seen))
+    const mode = saved?.mode ?? settings.mode
+    const session = saved?.session ?? begin(kind.deal(next.deal, mode))
+    const others = KINDS.filter((other) => other !== kind)
     return {
-      ...next, draw, session, record, settings,
+      game, ...next, mode, session, record, settings,
+      otherScore: others.reduce((sum, other) => sum + scoreOf(other, this.saves.record(other.id)?.wins ?? []), 0),
       solvable: saved?.solvable ?? settings.solvable,
       phase: 'playing',
       lost: false,
+      blocked: false,
+      lesson: null,
       truth: null,
       hint: null,
-      offer: resolve(session.table, { draw }),
+      offer: kind.finish(session.table, mode),
       dealt: saved ? 0 : 1,
       cannotSave: false,
     }
+  }
+
+  /** Another game comes on the table, as it was left. This one waits. */
+  switchTo(game: GameId) {
+    if (game === this.state.game && !this.state.lesson) return
+    this.put(game)
+  }
+
+  /** Takes up what is saved of a game. */
+  private put(game: GameId) {
+    clearTimeout(this.timer)
+    clearTimeout(this.searching)
+    const { settings: { language, music, volume, sounds }, cannotSave } = this.state
+    const next = this.load(game)
+    // Where nothing can be saved, what was set must not be forgotten.
+    const settings = { ...next.settings, language, music, volume, sounds }
+    this.saves.keepSettings(game, settings)
+    this.set({ ...next, settings, cannotSave })
+    this.lookForAWayOn()
+  }
+
+  /** From the tutorial back to the game, which lies there as it was left. */
+  stopTeaching() {
+    if (this.state.lesson) this.put(this.state.game)
+  }
+
+  /** The tutorial, from one of its small tables on. After the last one the game goes on. */
+  teach(at = 0) {
+    const lesson = this.kind.lessons[at]
+    if (!lesson) return this.stopTeaching()
+    clearTimeout(this.timer)
+    clearTimeout(this.searching)
+    this.way = null
+    this.set({
+      lesson: { at, done: false }, session: begin(lesson.table), phase: 'playing',
+      offer: null, lost: false, blocked: false, truth: null, hint: null, dealt: 0,
+    })
+  }
+
+  /** The move that the tutorial waits for. */
+  private get lessonMove(): Move | undefined {
+    const { lesson, session } = this.state
+    return lesson ? this.kind.lessons[lesson.at]!.moves[session.at] : undefined
+  }
+
+  /** What can be done now, for whoever wants to offer it. */
+  legalMoves(): Move[] {
+    const { lesson, session, mode } = this.state
+    if (lesson) return this.lessonMove ? [this.lessonMove] : []
+    return this.kind.legalMoves(session.table, mode)
   }
 
   private begun() {
@@ -137,13 +205,14 @@ export class Game {
   private rateOldWins() {
     const isOld = (win: Win) => !win.level
     if (!this.state.record.wins.some(isOld)) return
+    const { game } = this.state
     setTimeout(() => {
-      if (!this.awake) return
+      if (!this.awake || this.state.game !== game) return
       const win = this.state.record.wins.find(isOld)
       if (!win) return
-      const level = levelOf(win.deal, win.draw)
-      const rated = (w: Win) => (w.deal === win.deal && w.draw === win.draw ? { ...w, level } : w)
-      this.set({ record: this.saves.changeRecord(this.state.record, (r) => ({ ...r, wins: r.wins.map(rated) })) })
+      const level = this.kind.levelOf(win.deal, win.mode)
+      const rated = (w: Win) => (w.deal === win.deal && w.mode === win.mode ? { ...w, level } : w)
+      this.set({ record: this.saves.changeRecord(game, this.state.record, (r) => ({ ...r, wins: r.wins.map(rated) })) })
       this.rateOldWins()
     })
   }
@@ -162,47 +231,48 @@ export class Game {
   }
 
   private keep() {
-    if (!this.awake) return
-    const { deal, draw, session, phase, level, solvable, again } = this.state
-    this.saves.keepGame(phase === 'won' || phase === 'over' ? null : { deal, draw, session, level, solvable, again, counted: this.counted })
-  }
-
-  private get options() {
-    return { draw: this.state.draw }
+    const { game, lesson, deal, mode, session, phase, level, solvable, again } = this.state
+    if (!this.awake || lesson) return
+    this.saves.keepGame(game, phase === 'won' || phase === 'over' ? null : { deal, mode, session, level, solvable, again, counted: this.counted })
   }
 
   /** Puts a changed session in place, with all that follows from it. */
   private follow(session: Session, phase: GameState['phase'] = 'playing') {
     let { record } = this.state
-    const { deal, draw, level, solvable, again } = this.state
+    const { kind } = this
+    const { game, lesson, deal, mode, level, solvable, again } = this.state
+    if (lesson) {
+      const done = session.at >= kind.lessons[lesson.at]!.moves.length
+      return this.set({ session, hint: null, lesson: { ...lesson, done } })
+    }
     // A deal played once more changes neither score nor statistics.
     if (!this.counted && !again && session.at > 0) {
       this.counted = true
-      record = this.saves.changeRecord(record, (r) => ({
+      record = this.saves.changeRecord(game, record, (r) => ({
         ...r,
         seen: [...r.seen, deal],
         ...(solvable ? { solvablePlayed: r.solvablePlayed + 1 } : { played: r.played + 1 }),
       }))
     }
-    if (klondike.isWon(session.table)) {
+    if (kind.isWon(session.table)) {
       if (!again) {
-        const win: Win = { deal, draw, at: this.needs.now(), level, ...(solvable && { solvable }) }
-        record = this.saves.changeRecord(record, (r) => ({ ...r, won: r.won + (solvable ? 0 : 1), wins: [...r.wins, win] }))
+        const win: Win = { deal, mode, at: this.needs.now(), level, ...(solvable && { solvable }) }
+        record = this.saves.changeRecord(game, record, (r) => ({ ...r, won: r.won + (solvable ? 0 : 1), wins: [...r.wins, win] }))
       }
       phase = 'won'
     }
     const lost = phase === 'playing' && this.state.lost
-    this.set({ session, phase, record, lost, hint: null, offer: phase === 'playing' ? resolve(session.table, this.options) : null })
+    this.set({ session, phase, record, lost, blocked: false, hint: null, offer: phase === 'playing' ? kind.finish(session.table, mode) : null })
     this.lookForAWayOn()
   }
 
   private lookForAWayOn() {
     clearTimeout(this.searching)
-    if (this.state.phase !== 'playing' || this.state.offer) {
+    if (this.state.phase !== 'playing' || this.state.offer || this.state.lesson) {
       if (this.state.lost) this.set({ lost: false })
       return
     }
-    this.search(searchWayOn(this.state.session.table, this.options, MOST_POSITIONS), REST, ({ answer }) => {
+    this.search(this.kind.searchWayOn(this.state.session.table, this.state.mode, MOST_POSITIONS), REST, ({ answer }) => {
       if (this.state.lost !== (answer === 'no')) this.set({ lost: answer === 'no' })
     })
   }
@@ -220,26 +290,32 @@ export class Game {
     this.searching = setTimeout(portion, wait)
   }
 
-  steps(move: Move) {
-    return this.state.phase === 'playing' ? klondike.steps(this.state.session.table, move, this.options) : null
+  steps(move: Move): Step[] | null {
+    const { phase, lesson, session, mode } = this.state
+    if (phase !== 'playing' || (lesson && !(this.lessonMove && isLike(session.table, move, this.lessonMove)))) return null
+    return this.kind.steps(session.table, move, mode)
   }
 
   move(move: Move): boolean {
     const steps = this.steps(move)
     if (!steps) return false
     if (this.way?.length && isSame(move, this.way[0]!)) this.way = this.way.length > 1 ? this.way.slice(1) : null
-    else this.way = this.way && isDraw(move) ? [] : null
+    else this.way = this.way && this.kind.isPass(move) ? [] : null
     this.follow(play(this.state.session, move, steps))
     return true
   }
 
   draw(): boolean {
-    const move = klondike.drawMove(this.state.session.table, this.options)
-    return !!move && this.move(move)
+    const { table } = this.state.session
+    const move = this.kind.stockMove(table, this.state.mode)
+    if (move) return this.move(move)
+    if (this.state.phase === 'playing' && table.stock?.length) this.set({ blocked: true })
+    return false
   }
 
-  sendHome(pile: string): boolean {
-    const move = klondike.homeMove(this.state.session.table, pile, this.options)
+  /** A double click on a card that has `count - 1` others on it. */
+  quickMove(pile: string, count: number): boolean {
+    const move = this.kind.quickMove(this.state.session.table, pile, count, this.state.mode)
     return !!move && this.move(move)
   }
 
@@ -259,41 +335,41 @@ export class Game {
     if (this.state.phase === 'resolving') {
       clearTimeout(this.timer)
       let { session } = this.state
-      for (const move of resolve(session.table, this.options)!) session = this.played(session, move)
+      for (const move of this.kind.finish(session.table, this.state.mode)!) session = this.played(session, move)
       this.follow(session)
     } else if (this.state.phase === 'playing' && this.state.offer) {
       this.beat([...this.state.offer], FIRST_BEAT)
     }
   }
 
-  private played = (session: Session, move: Move) => play(session, move, klondike.steps(session.table, move, this.options)!)
+  private played = (session: Session, move: Move) => play(session, move, this.kind.steps(session.table, move, this.state.mode)!)
 
   private beat(rest: Move[], wait: number) {
     const move = rest.shift()!
     this.follow(this.played(this.state.session, move), 'resolving')
     // Turning the stock is no event, so it gets half a beat.
-    const pause = move.to === 'waste' || move.to === 'stock' ? wait / 2 : wait
+    const pause = this.kind.isPass(move) ? wait / 2 : wait
     if (rest.length) this.timer = setTimeout(() => this.beat(rest, Math.max(LAST_BEAT, wait * FASTER)), pause)
   }
 
   newDeal() {
-    const { settings, record } = this.state
-    this.begin({ draw: settings.draw, solvable: settings.solvable, ...this.needs.nextDeal(settings, new Set(record.seen)) })
+    const { game, settings, record } = this.state
+    this.begin({ mode: settings.mode, solvable: settings.solvable, ...this.needs.nextDeal({ ...settings, game }, new Set(record.seen)) })
   }
 
   /** The same deal from the start, without points. */
   tryAgain() {
-    const { deal, draw, level, solvable } = this.state
-    this.begin({ deal, draw, level, solvable, again: true })
+    const { deal, mode, level, solvable } = this.state
+    this.begin({ deal, mode, level, solvable, again: true })
   }
 
-  private begin(game: Pick<GameState, 'deal' | 'draw' | 'level' | 'solvable' | 'again'>) {
+  private begin(next: Pick<GameState, 'deal' | 'mode' | 'level' | 'solvable' | 'again'>) {
     clearTimeout(this.timer)
     this.counted = false
     this.way = null
-    const session = begin(klondike.deal(game.deal, game))
-    const offer = resolve(session.table, game)
-    this.set({ ...game, session, offer, phase: 'playing', lost: false, truth: null, hint: null, dealt: this.state.dealt + 1 })
+    const session = begin(this.kind.deal(next.deal, next.mode))
+    const offer = this.kind.finish(session.table, next.mode)
+    this.set({ ...next, session, offer, phase: 'playing', lost: false, blocked: false, lesson: null, truth: null, hint: null, dealt: this.state.dealt + 1 })
     this.lookForAWayOn()
   }
 
@@ -302,42 +378,31 @@ export class Game {
     if (this.state.phase !== 'playing' && this.state.phase !== 'resolving') return
     clearTimeout(this.timer)
     clearTimeout(this.searching)
-    const { deal, draw } = this.state
-    const table = klondike.deal(deal, { draw })
-    // A deal that the simple player wins can be won, whatever the solver would find.
-    const truth = verdictOf(deal, draw) ?? (easeOf(table, { draw }, deal) ? 'yes' : null)
+    const { deal, mode } = this.state
+    const truth = this.kind.verdictOf(deal, mode)
     this.set({ phase: 'over', offer: null, hint: null, truth: truth ?? 'looking' })
-    if (!truth) this.search(searchWin(table, { draw }, MOST_FOR_TRUTH), 0, ({ answer }) => this.set({ truth: answer }))
+    if (!truth) this.search(this.kind.searchWin(this.kind.deal(deal, mode), mode, MOST_FOR_TRUTH), 0, ({ answer }) => this.set({ truth: answer }))
   }
 
-  /**
-   * Shows the best move by the face-up cards alone. When nothing looks useful and every card of the stock has come up, it
-   * looks for a way to turn over another card, which may begin with a card back from a foundation. That uses no hidden card.
-   */
+  /** Shows what to do next, by the cards that the player can see. What counts as useful is up to each game. */
   hint() {
-    const { session, phase, lost } = this.state
+    const { session, phase, lost, lesson, mode } = this.state
     if (phase !== 'playing') return
-    const hint = this.way ? this.way[0] : suggest(session.table) ?? this.drawOn()
+    if (lesson) return this.set({ hint: this.lessonMove ?? null })
+    const played = session.played.slice(0, session.at).map((p) => p.move)
+    const hint = this.way ? this.way[0] : this.kind.suggest(session.table, mode, played)
     if (hint || lost) return this.set({ hint: hint ?? 'none' })
-    this.search(searchWay(session.table, this.options, MOST_FOR_WAY), 0, (way) => {
-      this.way = way?.length ? way : null
-      this.set({ hint: this.way?.[0] ?? 'none' })
+    this.search(this.kind.searchWay(session.table, mode, MOST_FOR_WAY), 0, (way) => {
+      this.way = way?.length ? [...way] : null
+      this.set({ hint: this.way?.[0] ?? this.kind.otherwise(session.table, mode) ?? 'none' })
       // The search for a way on may have been cut short by this one.
       this.lookForAWayOn()
     })
   }
 
-  /** To draw makes sense until every card that can come up has come up, since the last move that wasn't a draw. */
-  private drawOn(): Move | null {
-    const { session } = this.state
-    const moves = session.played.slice(0, session.at).map((p) => p.move)
-    const turnovers = moves.slice(moves.findLastIndex((move) => !isDraw(move)) + 1).filter((move) => move.to === 'stock').length
-    return turnovers > 1 ? null : klondike.drawMove(session.table, this.options)
-  }
-
   change(settings: Partial<Settings>) {
     const next = { ...this.state.settings, ...settings }
-    this.saves.keepSettings(next)
+    this.saves.keepSettings(this.state.game, next)
     this.set({ settings: next })
   }
 }

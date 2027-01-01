@@ -1,7 +1,8 @@
 import { begin, play, type Session } from '../engine/session'
 import type { Move } from '../engine/table'
-import { klondike, type Draw } from '../rules/klondike/rules'
-import { isLevel, type Level } from './deals'
+import { isLevel, type Level } from './deals/list'
+import { isGame, kindOf } from './games'
+import type { GameId, Kind } from './games/kind'
 import { isLanguage, type Language } from './languages'
 import type { GameRecord, Win } from './record'
 
@@ -13,7 +14,7 @@ export interface Storage {
 
 export interface SavedGame {
   readonly deal: number
-  readonly draw: Draw
+  readonly mode: number
   readonly session: Session
   /** Whether this deal is in the statistics already. */
   readonly counted: boolean
@@ -23,12 +24,16 @@ export interface SavedGame {
   readonly again: boolean
 }
 
-export interface Settings {
-  /** For the next deal. */
-  readonly draw: Draw
+/** What is set for the next deal of one game. */
+interface OwnSettings {
+  readonly mode: number
   readonly level: Level
   /** Only deals that can be won, without points. */
   readonly solvable: boolean
+  /** The tutorial was offered already. */
+  readonly taught: boolean
+}
+interface SharedSettings {
   /** Null follows the system. */
   readonly language: Language | null
   readonly music: boolean
@@ -37,21 +42,28 @@ export interface Settings {
   /** The volume of the sounds, from 0, which is off, to 1. */
   readonly sounds: number
 }
+export type Settings = OwnSettings & SharedSettings
 
-const KEY = { game: 'liberty-solitaire/game', record: 'liberty-solitaire/record', settings: 'liberty-solitaire/settings' }
+// Klondike was there first, so its names have no game in them.
+const keyOf = (id: GameId, what: 'game' | 'record') => `liberty-solitaire/${id === 'klondike' ? '' : `${id}/`}${what}`
+const SETTINGS = 'liberty-solitaire/settings'
+/** What the mode is called in what is saved. */
+const modeName = (id: GameId) => (id === 'klondike' ? 'draw' : 'mode')
 
-const isDraw = (x: unknown): x is Draw => x === 1 || x === 3
 const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0
 const isShare = (x: unknown): x is number => typeof x === 'number' && x >= 0 && x <= 1
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
+const isMode = (kind: Kind, x: unknown): x is number => kind.modes.includes(x as number)
 const isMove = (x: unknown): x is Move =>
   isObject(x) && typeof x.from === 'string' && typeof x.to === 'string' && isCount(x.count)
 
-function readWin(x: unknown): Win[] {
-  if (!isObject(x) || !isCount(x.deal) || !isDraw(x.draw) || typeof x.at !== 'number') return []
-  const { deal, draw, at, level, solvable } = x
-  return [{ deal, draw, at, ...(isLevel(level) && { level }), ...(solvable === true && { solvable }) }]
+function readWin(kind: Kind, x: unknown): Win[] {
+  if (!isObject(x)) return []
+  const { [modeName(kind.id)]: mode, deal, at, level, solvable } = x
+  if (!isCount(deal) || !isMode(kind, mode) || typeof at !== 'number') return []
+  return [{ deal, mode, at, ...(isLevel(level) && { level }), ...(solvable === true && { solvable }) }]
 }
+const writeWin = ({ id }: Kind, { mode, ...rest }: Win) => ({ ...rest, [modeName(id)]: mode })
 
 function parse(text: string | null): unknown {
   try {
@@ -62,20 +74,20 @@ function parse(text: string | null): unknown {
 }
 
 /** Plays a saved game again from its moves. Null if anything about it is odd. */
-function replay(data: unknown): SavedGame | null {
-  if (!isObject(data) || data.rules !== klondike.id || data.version !== klondike.version) return null
-  const { deal, draw, moves, at, counted, level, solvable, again } = data
-  if (!isCount(deal) || !isDraw(draw) || !Array.isArray(moves) || !isCount(at) || at > moves.length) return null
-  let all = begin(klondike.deal(deal, { draw }))
+function replay(kind: Kind, data: unknown): SavedGame | null {
+  if (!isObject(data) || data.rules !== kind.id || data.version !== kind.version) return null
+  const { [modeName(kind.id)]: mode, deal, moves, at, counted, level, solvable, again } = data
+  if (!isCount(deal) || !isMode(kind, mode) || !Array.isArray(moves) || !isCount(at) || at > moves.length) return null
+  let all = begin(kind.deal(deal, mode))
   let now = all
   for (const move of moves) {
-    const steps = isMove(move) && klondike.steps(all.table, move, { draw })
+    const steps = isMove(move) && kind.steps(all.table, move, mode)
     if (!steps) return null
     all = play(all, move, steps)
     if (all.at === at) now = all
   }
   return {
-    deal, draw, session: { ...now, played: all.played }, counted: counted === true,
+    deal, mode, session: { ...now, played: all.played }, counted: counted === true,
     ...(isLevel(level) && { level }), solvable: solvable === true, again: again === true,
   }
 }
@@ -83,6 +95,8 @@ function replay(data: unknown): SavedGame | null {
 export class Saves {
   /** True once the browser refused to keep something. */
   refused = false
+  /** For a browser that refuses, so that one game still waits while another is played. */
+  private readonly memory = new Map<string, string>()
 
   constructor(private readonly storage: Storage) {}
 
@@ -91,11 +105,12 @@ export class Saves {
       return this.storage.get(key)
     } catch {
       this.refused = true
-      return null
+      return this.memory.get(key) ?? null
     }
   }
 
   private write(key: string, value: string) {
+    this.memory.set(key, value)
     try {
       this.storage.set(key, value)
     } catch {
@@ -103,47 +118,63 @@ export class Saves {
     }
   }
 
-  game(): SavedGame | null {
-    const text = this.read(KEY.game)
+  game(id: GameId): SavedGame | null {
+    const key = keyOf(id, 'game')
+    const text = this.read(key)
     if (!text) return null
-    const game = replay(parse(text))
-    if (!game) this.write(KEY.game + '-broken', text)
+    const game = replay(kindOf(id), parse(text))
+    if (!game) this.write(key + '-broken', text)
     return game
   }
 
-  keepGame(game: SavedGame | null) {
-    if (!game) return this.write(KEY.game, '')
-    const { session, ...rest } = game
+  keepGame(id: GameId, game: SavedGame | null) {
+    const key = keyOf(id, 'game')
+    if (!game) return this.write(key, '')
+    const { session, mode, ...rest } = game
     const moves = session.played.map((p) => p.move)
-    this.write(KEY.game, JSON.stringify({ rules: klondike.id, version: klondike.version, ...rest, at: session.at, moves }))
+    this.write(key, JSON.stringify({ rules: id, version: kindOf(id).version, [modeName(id)]: mode, ...rest, at: session.at, moves }))
   }
 
-  record(): GameRecord | null {
-    const data = parse(this.read(KEY.record))
+  record(id: GameId): GameRecord | null {
+    const data = parse(this.read(keyOf(id, 'record')))
     if (!isObject(data) || !Array.isArray(data.wins) || !isCount(data.played) || !isCount(data.won)) return null
     const { played, won, wins, solvablePlayed, seen } = data
     return {
-      played, won, wins: wins.flatMap(readWin),
+      played, won, wins: wins.flatMap((win) => readWin(kindOf(id), win)),
       solvablePlayed: isCount(solvablePlayed) ? solvablePlayed : 0,
       seen: Array.isArray(seen) ? seen.filter(isCount) : [],
     }
   }
 
   /** Changes the record as it is now, which another window may have written. */
-  changeRecord(known: GameRecord, change: (record: GameRecord) => GameRecord): GameRecord {
-    const next = change(this.record() ?? known)
-    this.write(KEY.record, JSON.stringify(next))
+  changeRecord(id: GameId, known: GameRecord, change: (record: GameRecord) => GameRecord): GameRecord {
+    const next = change(this.record(id) ?? known)
+    this.write(keyOf(id, 'record'), JSON.stringify({ ...next, wins: next.wins.map((win) => writeWin(kindOf(id), win)) }))
     return next
   }
 
-  settings(): Settings {
-    const data = parse(this.read(KEY.settings))
-    const from = isObject(data) ? data : {}
-    const { draw, level, solvable, language, music, volume, sounds } = from
+  private savedSettings(): Record<string, unknown> {
+    const data = parse(this.read(SETTINGS))
+    return isObject(data) ? data : {}
+  }
+
+  /** The game that was played last. */
+  lastGame(): GameId {
+    const { game } = this.savedSettings()
+    return isGame(game) ? game : 'klondike'
+  }
+
+  settings(id: GameId): Settings {
+    const all = this.savedSettings()
+    const { language, music, volume, sounds } = all
+    const own = id === 'klondike' ? all : isObject(all[id]) ? all[id] : {}
+    const mode = own[modeName(id)]
+    const kind = kindOf(id)
     return {
-      draw: isDraw(draw) ? draw : 1,
-      level: isLevel(level) ? level : 'easy',
-      solvable: solvable === true,
+      mode: isMode(kind, mode) ? mode : kind.modes[0]!,
+      level: isLevel(own.level) ? own.level : 'easy',
+      solvable: kind.risky && own.solvable === true,
+      taught: own.taught === true,
       language: isLanguage(language) ? language : null,
       music: music !== false,
       volume: isShare(volume) ? volume : 0.6,
@@ -152,7 +183,9 @@ export class Saves {
     }
   }
 
-  keepSettings(settings: Settings) {
-    this.write(KEY.settings, JSON.stringify(settings))
+  /** Also remembers that this game was the last one. What is set for the others stays. */
+  keepSettings(id: GameId, { mode, level, solvable, taught, ...shared }: Settings) {
+    const own = { [modeName(id)]: mode, level, solvable, taught }
+    this.write(SETTINGS, JSON.stringify({ ...this.savedSettings(), ...shared, game: id, ...(id === 'klondike' ? own : { [id]: own }) }))
   }
 }

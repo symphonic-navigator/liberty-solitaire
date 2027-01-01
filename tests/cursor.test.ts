@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Cursor, placesOf, step, targetsOf, type Direction } from '../src/app/cursor'
 import { Game } from '../src/app/game'
+import { klondikeKind as kind } from '../src/app/games/klondike'
 import { randomSource } from '../src/engine/random'
 import { applySteps, type Card, type House, type Move, type Table } from '../src/engine/table'
 import { klondike } from '../src/rules/klondike/rules'
@@ -32,18 +33,18 @@ describe('places', () => {
   it('are exactly where a legal move begins, and the stock', () => {
     for (const { table, options } of positions()) {
       const legal = new Set(klondike.legalMoves(table, options).map((m) => (m.from === 'stock' || m.to === 'stock' ? 'stock 0' : key({ pile: m.from, count: m.count }))))
-      expect(new Set(placesOf(table, options).map(key))).toEqual(legal)
+      expect(new Set(placesOf(klondike.legalMoves(table, options)).map(key))).toEqual(legal)
     }
   })
   it('can each be reached from each other', () => {
     for (const { table, options } of positions()) {
-      const places = placesOf(table, options)
+      const places = placesOf(klondike.legalMoves(table, options))
       for (const start of places) {
         const seen = new Set([key(start)])
         const queue = [start]
         for (const at of queue)
           for (const direction of DIRECTIONS) {
-            const next = step(table, places, at, direction)
+            const next = step(kind.board, table, places, at, direction)
             if (!seen.has(key(next))) { seen.add(key(next)); queue.push(next) }
           }
         expect(seen.size).toBe(places.length)
@@ -52,8 +53,8 @@ describe('places', () => {
   })
   it('offer only legal targets, the foundation first', () => {
     for (const { table, options } of positions()) {
-      for (const place of placesOf(table, options).filter((p) => p.pile !== 'stock')) {
-        const targets = targetsOf(table, place, options)
+      for (const place of placesOf(klondike.legalMoves(table, options)).filter((p) => p.pile !== 'stock')) {
+        const targets = targetsOf(kind, table, klondike.legalMoves(table, options), place)
         expect(targets.length).toBeGreaterThan(0)
         for (const to of targets) expect(klondike.steps(table, { from: place.pile, to, count: place.count }, options)).not.toBeNull()
         const home = targets.findIndex((to) => !to.startsWith('column'))
@@ -158,8 +159,7 @@ describe('the cursor', () => {
     const acts = [...DIRECTIONS.map((d) => () => cursor.move(d)), () => cursor.press(), () => cursor.press(), () => cursor.draw(), () => void cursor.back(), () => game.undo(), () => game.redo()]
     for (let i = 0; i < 5000 && game.state.phase === 'playing'; i++) {
       acts[(random() % acts.length)]!()
-      const { table } = game.state.session
-      const places = placesOf(table, { draw: game.state.draw })
+      const places = placesOf(game.legalMoves())
       if (places.length) expect(places.map(key)).toContain(at(cursor))
     }
   })

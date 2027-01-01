@@ -3,18 +3,19 @@
 import { artDeco, PALETTE, sign } from '../art/art-deco/cards'
 import { randomSource } from '../engine/random'
 import type { House } from '../engine/table'
-import { HOUSES } from '../rules/klondike/rules'
 
 /** Seconds. */
 const GROW = 1.2
 const BUILD = 1.9
 export const FIRST_IGNITION = 2.1
-/** Two beats of Four Towers, which has 132 in a minute. */
-const BETWEEN = 120 / 132
+/** One beat of Four Towers, which has 132 in a minute. */
+const BEAT = 60 / 132
+/** Four towers ignite on every second beat, eight on every beat. */
+const between = (towers: number) => (towers > 4 ? BEAT : 2 * BEAT)
 const BURN = 0.6
-export const igniteAt = (i: number) => FIRST_IGNITION + i * BETWEEN
+export const igniteAt = (i: number, towers: number) => FIRST_IGNITION + i * between(towers)
 /** When the sky is calm again. */
-export const LAUNCH_LENGTH = igniteAt(3) + BURN + 2.9
+export const launchLength = (towers: number) => igniteAt(towers - 1, towers) + BURN + 2.9
 
 const NIGHT = '#13060C'
 /** The height the poster is drawn in; its width follows from the window. */
@@ -30,21 +31,22 @@ const glide = (x: number) => 1 - (1 - x) ** 4
 const lift = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2)
 
 /** The same stars at every moment, and for every window. */
-const STARS = HOUSES.map((_, house) => {
-  const next = randomSource(house + 5)
+const STARS = Array.from({ length: 8 }, (_, tower) => {
+  const next = randomSource(tower + 5)
   const r = () => next() / 2 ** 32
   return Array.from({ length: 26 }, (_, i) => ({ near: i < 12, angle: r() * 2 * Math.PI, far: r(), twinkle: r() * 6 }))
 })
 
-export function drawLaunch(c: CanvasRenderingContext2D, t: number, width: number, height: number, cards: readonly Box[]) {
+export function drawLaunch(c: CanvasRenderingContext2D, t: number, width: number, height: number, houses: readonly House[], cards: readonly Box[]) {
   c.clearRect(0, 0, width, height)
   const grown = lift(part(t, 0, GROW))
   const scale = height / TALL
-  HOUSES.forEach((house, i) => {
-    const from = cards[i] ?? { x: (width * (i + 0.5)) / 4, y: height / 2, width: 0, height: 0 }
-    const x = mix(from.x, (width * i) / 4, grown)
+  const share = 1 / houses.length
+  houses.forEach((house, i) => {
+    const from = cards[i] ?? { x: width * (i + 0.5) * share, y: height / 2, width: 0, height: 0 }
+    const x = mix(from.x, width * i * share, grown)
     const y = mix(from.y, 0, grown)
-    const w = mix(from.width, width / 4, grown)
+    const w = mix(from.width, width * share, grown)
     const h = mix(from.height, height, grown)
     c.save()
     c.beginPath()
@@ -54,14 +56,13 @@ export function drawLaunch(c: CanvasRenderingContext2D, t: number, width: number
     // While it grows, the poster is drawn small, as on the card.
     const s = mix(Math.max(from.height, 1) / TALL, scale, grown)
     c.scale(s, s)
-    poster(c, house, i, t, w / s, h / s)
+    poster(c, house, i, igniteAt(i, houses.length), t, w / s, h / s)
     c.restore()
   })
 }
 
-function poster(c: CanvasRenderingContext2D, house: House, i: number, t: number, w: number, h: number) {
+function poster(c: CanvasRenderingContext2D, house: House, i: number, fire: number, t: number, w: number, h: number) {
   const colour = PALETTE[house]
-  const fire = igniteAt(i)
   const off = fire + BURN
   const middle = w / 2
   const ground = h - 54
