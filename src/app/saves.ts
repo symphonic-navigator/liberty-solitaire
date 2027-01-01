@@ -2,7 +2,7 @@ import { begin, play, type Session } from '../engine/session'
 import type { Move } from '../engine/table'
 import { klondike, type Draw } from '../rules/klondike/rules'
 import { isLanguage, type Language } from './languages'
-import { EMPTY_RECORD, type GameRecord, type Win } from './record'
+import type { GameRecord, Win } from './record'
 
 /** Both may throw: a browser can refuse to keep anything. */
 export interface Storage {
@@ -118,6 +118,4 @@ export class Saves {
   keepSettings(settings: Settings) {
     this.write(KEY.settings, JSON.stringify(settings))
   }
-
-  static readonly emptyRecord = EMPTY_RECORD
 }

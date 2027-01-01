@@ -2,7 +2,7 @@ import { begin, canRedo, canUndo, play, redo, undo, type Session } from '../engi
 import type { Move } from '../engine/table'
 import { resolve } from '../rules/klondike/resolve'
 import { klondike, type Draw } from '../rules/klondike/rules'
-import type { GameRecord } from './record'
+import { EMPTY_RECORD, type GameRecord } from './record'
 import { Saves, type Settings, type Storage } from './saves'
 
 export type { Storage } from './saves'
@@ -43,7 +43,7 @@ export class Game {
   constructor(private readonly needs: Needs) {
     this.saves = new Saves(needs.storage)
     const settings = this.saves.settings()
-    const record = this.saves.record() ?? Saves.emptyRecord
+    const record = this.saves.record() ?? EMPTY_RECORD
     const saved = this.saves.game()
     this.counted = saved?.counted ?? false
     const deal = saved?.deal ?? needs.nextDeal()

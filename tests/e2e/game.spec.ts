@@ -58,6 +58,9 @@ test('a full game, played with the mouse, is won and the score goes up', async (
   await playAll(page)
   await page.getByRole('button', { name: 'Finish' }).click()
   await page.keyboard.press('f')
+  await expect(page.getByTestId('launch')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await page.waitForTimeout(600)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('alertdialog')).toContainText('+1,000')
   await expect(page.getByTestId('score')).toHaveAttribute('data-value', '1000')
@@ -143,4 +146,17 @@ test('fast clicks on the stock all count', async ({ page }) => {
   const { x, y } = await box(page, '[data-slot=stock]')
   for (let i = 0; i < 5; i++) await page.mouse.click(x + 20, y + 20)
   await expect(page.locator('[data-pile=waste]')).toHaveCount(5)
+})
+
+test('with reduced motion a win shows its final picture at once, and a new game follows', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript((save) => {
+    if (!localStorage.getItem('liberty-solitaire/game')) localStorage.setItem('liberty-solitaire/game', save)
+  }, JSON.stringify({ rules: 'klondike', version: 1, deal: won.deal, draw: 1, counted: true, at: moves.length, moves }))
+  await page.goto('/')
+  await page.keyboard.press('f')
+  await page.keyboard.press('f')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'New game' }).click()
+  await expect(page.getByTestId('launch')).toHaveCount(0)
+  await expect(page.locator('[data-pile=stock]')).toHaveCount(24)
 })

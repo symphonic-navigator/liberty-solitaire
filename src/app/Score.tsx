@@ -1,8 +1,8 @@
 /** Digits that roll like an old counter. */
-export function Score({ value, label, language }: { value: number; label: string; language: string }) {
+export function Score({ value, label, language, testId }: { value: number; label: string; language: string; testId?: string }) {
   const digits = String(value).padStart(6, '0')
   return (
-    <div className="flex items-center gap-2" role="status" aria-label={`${label}: ${value.toLocaleString(language)}`} data-testid="score" data-value={value}>
+    <div className="flex items-center gap-2" role="status" aria-label={`${label}: ${value.toLocaleString(language)}`} data-testid={testId} data-value={value}>
       <span className="hidden pt-1 sm:inline" aria-hidden="true">{label}</span>
       <span className="flex gap-0.5" aria-hidden="true">
         {[...digits].map((digit, i) => (
