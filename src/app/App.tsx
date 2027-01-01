@@ -323,9 +323,9 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
         <div className="framed fixed inset-x-3 bottom-18 z-2400 mx-auto flex max-w-3xl flex-wrap items-center justify-end gap-3 px-6 py-4" data-testid="lesson">
           <p className="min-w-60 flex-1 text-lg/snug" role="status">{lesson.done && lesson.at === kind.lessons.length - 1 ? t.lessonsDone : t.lessons[state.game][lesson.at]}</p>
           {lesson.done ? (
-            <button className="button chosen" onClick={() => game.teach(lesson.at + 1)}>{lesson.at === kind.lessons.length - 1 ? t.play : t.next}<Key shown={shown} command="press" /></button>
+            <button key="next" className="button chosen" onMouseDown={keepFocus} onClick={() => game.teach(lesson.at + 1)}>{lesson.at === kind.lessons.length - 1 ? t.play : t.next}<Key shown={shown} command="press" /></button>
           ) : (
-            <button className="button" onClick={() => game.stopTeaching()}>{t.skip}<Key shown={shown} command="back" /></button>
+            <button key="skip" className="button" onMouseDown={keepFocus} onClick={() => game.stopTeaching()}>{t.skip}<Key shown={shown} command="back" /></button>
           )}
         </div>
       )}

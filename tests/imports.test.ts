@@ -9,7 +9,7 @@ const allowed: Record<string, string[]> = {
   'art/art-deco': ['art/art-deco'],
   'rules/freecell': ['engine', 'rules/freecell'],
   'rules/spider': ['engine', 'rules/spider'],
-  solver: ['engine', 'rules/klondike', 'solver'],
+  solver: ['engine', 'rules/klondike', 'rules/freecell', 'rules/spider', 'solver'],
 }
 const partOf = (file: string) => Object.keys(allowed).find((part) => file.startsWith(part + '/')) ?? 'app'
 

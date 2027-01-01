@@ -20,6 +20,7 @@ export interface Board {
 }
 
 export type Answer = 'yes' | 'no' | 'unknown'
+export type Win = { readonly answer: 'yes'; readonly moves: readonly Move[] } | { readonly answer: 'no' | 'unknown' }
 type Search<Result> = Generator<void, Result>
 
 /** One small table of a tutorial. Only its moves can be made, one after the other. What it says is with the languages. */
@@ -68,7 +69,7 @@ export interface Kind {
   otherwise(table: Table, mode: number): Move | null
   /** "no" means that the game is lost. */
   searchWayOn(table: Table, mode: number, limit: number): Search<{ readonly answer: Answer }>
-  searchWin(table: Table, mode: number, limit: number): Search<{ readonly answer: Answer }>
+  searchWin(table: Table, mode: number, limit: number): Search<Win>
 
   /** How many times the points of a level a win brings. */
   factor(mode: number): number
