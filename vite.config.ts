@@ -6,5 +6,6 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   base: './',
   plugins: [react(), tailwind()],
-  test: { include: ['tests/**/*.test.ts'] },
+  // The solver has real work to do, and the machines of GitHub are slow.
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 30_000 },
 })

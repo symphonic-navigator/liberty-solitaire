@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
-    "lint": "oxlint --deny-warnings src tests",
+    "lint": "oxlint --deny-warnings src tests tools",
+    "rate": "vite build --ssr tools/rate-deals.ts --outDir node_modules/.rate --emptyOutDir && node node_modules/.rate/rate-deals.js",
     "check": "pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {

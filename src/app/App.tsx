@@ -3,10 +3,11 @@ import { canRedo, canUndo } from '../engine/session'
 import type { Draw } from '../rules/klondike/rules'
 import { Dialog } from './Dialog'
 import { Doors, type DoorState } from './Doors'
-import type { Game } from './game'
+import { LEVELS, oddsOf, verdictOf } from './deals'
+import { gainOf, type Game } from './game'
 import type { Jukebox } from './jukebox'
 import { LANGUAGE_NAMES, LANGUAGES, pickLanguage, say, texts } from './languages'
-import { pointsFor, scoreOf } from './record'
+import { pointsFor, scoreOf, solvableOf } from './record'
 import { Score } from './Score'
 import { Table } from './Table'
 import { Win } from './Win'
@@ -20,15 +21,23 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
   const [warned, setWarned] = useState(false)
   const [doors, setDoors] = useState<DoorState>('closed')
   const [quiet, setQuiet] = useState(false) // the message about a lost game was put away
-  const { session, phase, settings, record, deal, draw } = state
+  const { session, phase, settings, record, deal, draw, level, truth } = state
   const language = settings.language ?? pickLanguage(navigator.languages)
   const t = texts[language]
   const number = (n: number) => n.toLocaleString(language)
+  const points = (n: number) => say(t.points, { points: number(n) })
   const close = () => setOpen(null)
+  const solvable = solvableOf(record.wins)
+
+  const gain = gainOf(state)
+  const about = [t.levels[level], gain ? number(gain) : t.noPoints]
+  if (state.solvable) about.push(t.allSolvable)
+  // The odds belong to the list. A deal from before the list has none.
+  else if (!state.again && verdictOf(deal, draw)) about.push(say(t.odds, { n: oddsOf(draw, level) }))
 
   const newGame = () => {
     if (phase === 'won') setDoors('closing')
-    else if (session.at > 0 && !state.lost) setOpen('leave')
+    else if (phase !== 'over' && session.at > 0) return state.lost ? game.giveUp() : setOpen('leave')
     else game.newDeal()
   }
   const arrive = () => {
@@ -49,7 +58,7 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
   useEffect(() => void (document.documentElement.lang = language), [language])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (open || e.altKey || doors === 'closed' || doors === 'closing') return
+      if (open || truth || e.altKey || doors === 'closed' || doors === 'closing') return
       const key = e.key.toLowerCase()
       const command = e.ctrlKey || e.metaKey
       let act: (() => void) | undefined
@@ -60,6 +69,7 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
       else if (key === 'f') act = () => game.finish()
       else if (key === 'n') act = newGame
       else if (key === 'm') act = toggleMusic
+      else if (key === 'h') act = () => game.hint()
       if (!act) return
       e.preventDefault()
       act()
@@ -75,7 +85,7 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
     <div className="rays flex h-dvh flex-col">
       <header inert={shut} className="flex h-14 shrink-0 items-center gap-4 border-b border-gold/40 bg-night/60 px-4">
         <h1 className="mr-auto truncate pt-1 font-title text-xl text-gold sm:text-2xl">Liberty Solitaire</h1>
-        <p className="hidden pt-1 md:block">{t.thisDeal}: <b className="font-title font-normal text-gold">{number(pointsFor(draw))}</b></p>
+        <p className="hidden truncate pt-1 lg:block" data-testid="about">{about.join(' · ')}</p>
         <Score value={scoreOf(record.wins)} label={t.score} language={language} testId="score" />
         <button className="button px-3!" aria-label={t.music} aria-pressed={settings.music} title={`${t.music} (M)`} onClick={toggleMusic} onMouseDown={keepFocus}>
           <svg viewBox="0 0 24 24" className="-mt-1 size-6" aria-hidden="true">
@@ -88,14 +98,16 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
           <svg viewBox="0 0 24 24" className="-mt-1 size-6" aria-hidden="true"><path d="M2 5h20M5 12h14M8 19h8" stroke="currentColor" strokeWidth="2.5" /></svg>
         </button>
       </header>
+      <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden">{about.join(' · ')}</p>
 
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
       {doors === 'closed' ? <div className="flex-1" /> : <Table game={game} state={state} t={t} delay={doors === 'opening' ? 1000 : 0} />}
 
       <footer inert={shut} className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4" onMouseDown={keepFocus}>
         <div className="flex gap-2">
-          <button className="button px-3! sm:px-4.5!" disabled={phase === 'won' || !canUndo(session)} onClick={() => game.undo()}>{t.undo}</button>
+          <button className="button px-3! sm:px-4.5!" disabled={phase === 'won' || phase === 'over' || !canUndo(session)} onClick={() => game.undo()}>{t.undo}</button>
           <button className="button px-3! max-sm:hidden" disabled={phase !== 'playing' || !canRedo(session)} onClick={() => game.redo()}>{t.redo}</button>
+          <button className="button px-3! sm:px-4.5!" disabled={phase !== 'playing'} title={`${t.hint} (H)`} onClick={() => game.hint()}>{t.hint}</button>
         </div>
         {(state.offer || phase === 'resolving') ? (
           <button className="button chosen text-lg" onClick={() => game.finish()}>{t.finish}</button>
@@ -110,7 +122,11 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
         </div>
       )}
 
-      {state.lost && !quiet && doors === 'open' && (
+      {state.hint === 'none' && !state.lost && (
+        <p className="framed fixed inset-x-3 bottom-20 z-2400 mx-auto max-w-md px-6 py-4 text-center" role="status">{t.hintNone}</p>
+      )}
+
+      {state.lost && phase === 'playing' && !quiet && doors === 'open' && (
         // Between Undo and New game, which are the two ways on. Above them where there is no room.
         <div className="framed fixed inset-x-3 bottom-20 z-2400 mx-auto flex max-w-2xl items-center gap-4 py-3 pr-4 pl-6 lg:bottom-2" role="alert">
           <div className="flex-1">
@@ -129,8 +145,19 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
         <Dialog title={t.leaveTitle} onClose={close}>
           <p className="mb-6">{t.leaveText}</p>
           <div className="flex flex-wrap gap-3">
-            <button className="button chosen" onClick={() => { close(); game.newDeal() }}>{t.newGame}</button>
+            <button className="button chosen" onClick={() => { close(); game.giveUp() }}>{t.newGame}</button>
             <button className="button" onClick={close}>{t.leaveNo}</button>
+          </div>
+        </Dialog>
+      )}
+
+      {truth && (
+        // Once the truth is out, this game is over: closing the message begins the next one.
+        <Dialog title={t[`${truth}Title`]} onClose={newGame}>
+          <p className="mb-6" role="status">{t[`${truth}Text`]}</p>
+          <div className="flex flex-wrap gap-3">
+            <button className="button chosen" autoFocus onClick={newGame}>{t.newGame}</button>
+            {truth !== 'no' && <button className="button" onClick={() => game.tryAgain()}>{t.tryAgain} ({t.noPoints})</button>}
           </div>
         </Dialog>
       )}
@@ -138,14 +165,26 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
       {open === 'menu' && (
         <Dialog title={t.menu} onClose={close}>
           <h3 className="mb-2 font-semibold">{t.nextDeal}</h3>
-          <div className="mb-6 grid grid-cols-2 gap-2">
+          <div className="mb-2 grid grid-cols-2 gap-2">
             {([1, 3] as Draw[]).map((d) => (
-              <button key={d} className={`button py-2 ${settings.draw === d ? 'chosen' : ''}`} aria-pressed={settings.draw === d} onClick={() => game.change({ draw: d })}>
+              <button key={d} className={`button ${settings.draw === d ? 'chosen' : ''}`} aria-pressed={settings.draw === d} onClick={() => game.change({ draw: d })}>
                 {d === 1 ? t.drawOne : t.drawThree}
-                <span className="block text-sm font-normal">{say(t.points, { points: number(pointsFor(d)) })}</span>
               </button>
             ))}
           </div>
+          <div className="mb-2 grid grid-cols-3 gap-2" role="group" aria-label={t.level}>
+            {LEVELS.map((l) => (
+              <button key={l} className={`button px-1! py-2 ${settings.level === l ? 'chosen' : ''}`} aria-pressed={settings.level === l} onClick={() => game.change({ level: l })}>
+                {t.levels[l]}
+                <span className="block text-sm font-normal">{settings.solvable ? t.noPoints : number(pointsFor(settings.draw, l))}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mb-3 text-center text-gold" data-testid="odds">{settings.solvable ? t.allSolvable : say(t.odds, { n: oddsOf(settings.draw, settings.level) })}</p>
+          <label className="mb-6 flex min-h-11 cursor-pointer items-center gap-3">
+            <input type="checkbox" className="size-6 shrink-0 accent-gold" checked={settings.solvable} onChange={(e) => game.change({ solvable: e.target.checked })} />
+            <span>{t.solvableOnly}<span className="block text-sm">{t.solvableNote}</span></span>
+          </label>
           <label className="mb-2 block font-semibold" htmlFor="language">{t.language}</label>
           <select
             id="language"
@@ -164,6 +203,9 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
           />
           <h3 className="mb-1 font-semibold">{t.statistics}</h3>
           <p>{t.played}: {number(record.played)} · {t.won}: {number(record.won)}</p>
+          {(record.solvablePlayed > 0 || solvable.won > 0) && (
+            <p>{t.solvableOnly}: {t.played}: {number(record.solvablePlayed)} · {t.won}: {number(solvable.won)} · {say(t.worth, { points: points(solvable.worth) })}</p>
+          )}
           <p className="mb-6">{say(t.dealNumber, { deal: String(deal) })}</p>
           <button className="button w-full" onClick={close}>{t.close}</button>
           <p className="mt-5 text-center text-base/relaxed">

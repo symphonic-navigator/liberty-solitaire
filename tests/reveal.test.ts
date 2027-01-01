@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applySteps, type Card, type House, type Move, type Table } from '../src/engine/table'
 import { klondike as k, type Draw } from '../src/rules/klondike/rules'
 import { canReveal } from '../src/solver/reveal'
+import { dice, plainly as search, playAtRandom } from './support/plain-search'
 import won from './support/won-game.json'
 
 const houses: House[] = ['sun', 'comet', 'moon', 'star']
@@ -13,25 +14,7 @@ const upTo = (house: House, value: number) => Array.from({ length: value }, (_, 
 const t = (piles: Table): Table => ({ ...Object.fromEntries(k.piles.map((p) => [p, []])), ...piles })
 const ask = (table: Table, draw: Draw = 1, limit = 1e6) => canReveal(table, { draw }, limit)
 
-/** The second opinion: nothing but the rules of the game, every move from every position, no shortcuts. */
-function plainly(table: Table, draw: Draw, limit: number): 'yes' | 'no' | 'unknown' {
-  const key = (x: Table) => k.piles.map((p) => x[p]!.map((card) => (card.faceUp ? card.id : ~card.id)).join()).join('|')
-  const seen = new Set([key(table)])
-  const queue = [table]
-  for (let at = queue.pop(); at; at = queue.pop()) {
-    for (const move of k.legalMoves(at, { draw })) {
-      const steps = k.steps(at, move, { draw })!
-      if (steps.some((s) => s.kind === 'turn')) return 'yes'
-      const next = applySteps(at, steps)
-      const name = key(next)
-      if (seen.has(name)) continue
-      if (seen.size >= limit) return 'unknown'
-      seen.add(name)
-      queue.push(next)
-    }
-  }
-  return 'no'
-}
+const plainly = (table: Table, draw: Draw, limit: number) => search(table, draw, limit, (_, steps) => steps.some((s) => s.kind === 'turn'))
 
 describe('can another card be turned over?', () => {
   it('yes at once', () => {
@@ -98,20 +81,11 @@ describe('can another card be turned over?', () => {
 
 describe('agrees with a plain search that only knows the rules', () => {
   it.each([1, 3] as Draw[])('draw %i', { timeout: 60_000 }, (draw) => {
-    let x = 11
-    const pick = (n: number) => (x = (x * 48271) % 2147483647) % n
+    const pick = dice(11)
     const seen = { yes: 0, no: 0 }
     for (let deal = 1; deal <= 300; deal++) {
-      let table = k.deal(deal, { draw })
-      // Play on at random, with a liking for the foundations; then drop stock cards, so that both searches can finish.
-      for (let i = 0; i < 120; i++) {
-        const moves = k.legalMoves(table, { draw })
-        const home = moves.filter((m) => houses.includes(m.to as House))
-        const turning = moves.filter((m) => k.steps(table, m, { draw })!.length > 1)
-        const from = pick(4) && turning.length ? turning : pick(3) && home.length ? home : moves
-        if (!from.length) break
-        table = applySteps(table, k.steps(table, from[pick(from.length)]!, { draw })!)
-      }
+      // Then drop stock cards, so that both searches can finish.
+      let table = playAtRandom(k.deal(deal, { draw }), draw, 120, pick)
       const keep = pick(7)
       table = { ...table, stock: table.stock!.slice(0, keep), waste: table.waste!.slice(0, pick(5)) }
       if (!k.piles.some((p) => p.startsWith('column') && table[p]!.some((card) => !card.faceUp))) continue
