@@ -85,7 +85,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const newGame = () => {
     if (lesson) return game.stopTeaching()
     if (phase === 'won') setDoors('closing')
-    else if (phase !== 'over' && session.at > 0) return state.lost ? game.giveUp() : setOpen('leave')
+    else if (phase !== 'over' && session.played.length > 0) return state.lost ? game.giveUp() : setOpen('leave')
     else game.newDeal()
   }
   const arrive = () => {
