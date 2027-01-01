@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applySteps, type Card, type House, type Move, type Table } from '../src/engine/table'
 import { klondike as k, type Draw } from '../src/rules/klondike/rules'
-import { canReveal } from '../src/solver/reveal'
+import { canReveal, searchWay } from '../src/solver/reveal'
 import { dice, plainly as search, playAtRandom } from './support/plain-search'
 import won from './support/won-game.json'
 
@@ -76,6 +76,30 @@ describe('can another card be turned over?', () => {
       if (Object.values(table).flat().some((x) => !x.faceUp) ) expect(ask(table, 1, 50_000)).not.toBe('no')
       table = applySteps(table, k.steps(table, move, { draw: 1 })!)
     }
+  })
+})
+
+describe('the way on', () => {
+  it.each([1, 3] as Draw[])('draw %i: consists of legal moves and turns a card with the last one', (draw) => {
+    const pick = dice(3)
+    let ways = 0
+    for (let deal = 1; deal <= 60; deal++) {
+      let table = playAtRandom(k.deal(deal, { draw }), draw, 120, pick)
+      if (!k.piles.some((p) => p.startsWith('column') && table[p]!.some((card) => !card.faceUp))) continue
+      const search = searchWay(table, { draw }, 5000)
+      let step = search.next()
+      while (!step.done) step = search.next()
+      const way = step.value
+      if (!way) continue
+      ways++
+      way.forEach((move, i) => {
+        const steps = k.steps(table, move, { draw })
+        expect(steps, `deal ${deal}`).not.toBeNull()
+        expect(steps!.some((s) => s.kind === 'turn')).toBe(i === way.length - 1)
+        table = applySteps(table, steps!)
+      })
+    }
+    expect(ways).toBeGreaterThan(20)
   })
 })
 

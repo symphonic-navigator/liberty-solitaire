@@ -29,6 +29,7 @@ const fr: Texts = {
   source: 'Code source sur GitHub',
   lostTitle: 'Les lumières s’éteignent.',
   lostText: 'Cette partie est perdue : aucun coup ne peut plus retourner de carte. Tu peux annuler et essayer autrement.',
+  lostTextOpen: 'Cette partie est perdue : toutes les cartes sont retournées, mais elles ne peuvent plus toutes rentrer. Tu peux annuler et essayer autrement.',
   wonTitle: 'Décollage !',
   wonText: 'Quatre tours, et le ciel est à toi.',
   hint: 'Indice',

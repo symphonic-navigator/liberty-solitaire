@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applySteps, type Move, type Table } from '../src/engine/table'
 import { klondike as k, type Draw } from '../src/rules/klondike/rules'
 import { solve } from '../src/solver/solve'
+import { playByHints } from './support/hasty'
 import { dice, plainly, playAtRandom, smallDeal } from './support/plain-search'
 
 const playOut = (table: Table, moves: readonly Move[], draw: Draw) =>
@@ -37,6 +38,20 @@ describe('can this deal be won?', () => {
     expect(solve(table, { draw: 1 }, 1e6).answer).toBe('yes')
     expect(solve(table, { draw: 1 }, 5).answer).toBe('unknown')
   })
+  it('takes an Architect back from his foundation to an empty column', () => {
+    // Draw 3 brings up only the comet 12, with the comet 11 beneath it. The 12 has to wait on a black Architect.
+    const all = Object.values(k.deal(1, { draw: 3 })).flat()
+    const cards = (house: string, from: number, to: number, faceUp = true) =>
+      all.filter((c) => c.house === house && c.value >= from && c.value <= to).sort((a, b) => a.value - b.value).map((c) => ({ ...c, faceUp }))
+    const table: Table = {
+      ...Object.fromEntries(k.piles.map((pile) => [pile, []])),
+      sun: cards('sun', 1, 13), moon: cards('moon', 1, 13), star: cards('star', 1, 13), comet: cards('comet', 1, 10),
+      column7: cards('comet', 13, 13), stock: cards('comet', 11, 12, false).reverse(),
+    }
+    const solution = solve(table, { draw: 3 }, 1000)
+    expect(solution.answer).toBe('yes')
+    if (solution.answer === 'yes') expect(k.isWon(playOut(table, solution.moves, 3))).toBe(true)
+  })
   it('knows a deal that cannot be won', () => {
     expect(solve(k.deal(UNWINNABLE, { draw: 3 }), { draw: 3 }, 50_000).answer).toBe('no')
   })
@@ -59,10 +74,19 @@ describe('agrees with a plain search that only knows the rules', () => {
     expect(seen.yes).toBeGreaterThan(500)
     expect(seen.no).toBeGreaterThan(5)
   })
+  it('draw 3: with every card face up and the stock in the way', { timeout: 60_000 }, () => {
+    const seen = { yes: 0, no: 0, unknown: 0 }
+    for (let deal = 1; deal <= 2500; deal++) {
+      const { table } = playByHints(deal, 3)
+      if (k.isWon(table) || Object.entries(table).some(([pile, cards]) => pile.startsWith('column') && cards.some((c) => !c.faceUp))) continue
+      seen[compare(table, 3, 6000, `deal ${deal}`)]++
+    }
+    expect(seen.yes).toBeGreaterThan(20)
+  })
   it.each([1, 3] as Draw[])('draw %i: in the middle of games', { timeout: 120_000 }, (draw) => {
     const pick = dice(7)
     const seen = { yes: 0, no: 0, unknown: 0 }
-    for (let deal = 1; deal <= 120; deal++) {
+    for (let deal = 1; deal <= 160; deal++) {
       // Half the positions come from random play, the others from a way to the win that is left for some random moves.
       const start = k.deal(deal, { draw })
       const way = deal % 2 === 0 ? solve(start, { draw }, 5000) : null

@@ -29,6 +29,7 @@ const it: Texts = {
   source: 'Codice sorgente su GitHub',
   lostTitle: 'Si spengono le luci.',
   lostText: 'Questa partita è persa: nessuna mossa può scoprire un’altra carta. Puoi annullare e provare in un altro modo.',
+  lostTextOpen: 'Questa partita è persa: tutte le carte sono scoperte, ma non possono più arrivare tutte a casa. Puoi annullare e provare in un altro modo.',
   wonTitle: 'Decollo!',
   wonText: 'Quattro torri, e il cielo è tuo.',
   hint: 'Aiuto',

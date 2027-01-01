@@ -4,7 +4,7 @@ import { Game, gainOf, type Storage } from '../src/app/game'
 import { pointsFor, scoreOf, solvableOf } from '../src/app/record'
 import type { Move } from '../src/engine/table'
 import { klondike } from '../src/rules/klondike/rules'
-import { LOST_DEAL, playHastily } from './support/hasty'
+import { BLOCKED_DEAL, LOST_DEAL, playByHints, playHastily } from './support/hasty'
 import won from './support/won-game.json'
 
 const memory = (data: Record<string, string> = {}): Storage & { data: Record<string, string> } => ({
@@ -185,6 +185,19 @@ describe('lost games', () => {
     expect(game.state.lost).toBe(false)
     expect(lostGame().state.lost).toBe(true)
   })
+  it('are recognised with every card face up, when the stock is blocked in draw 3', () => {
+    const storage = memory()
+    start(storage).change({ draw: 3 })
+    const game = start(storage, [BLOCKED_DEAL])
+    game.newDeal()
+    expect([game.state.deal, game.state.draw]).toEqual([BLOCKED_DEAL, 3])
+    const { moves, table } = playByHints(BLOCKED_DEAL, 3)
+    expect(Object.entries(table).every(([pile, cards]) => !pile.startsWith('column') || cards.every((c) => c.faceUp))).toBe(true)
+    for (const move of moves) game.move(move)
+    vi.runAllTimers()
+    expect(game.state.offer).toBeNull()
+    expect(game.state.lost).toBe(true)
+  })
   it('stay open: play on, undo, or begin anew', () => {
     const game = lostGame()
     expect(game.state.phase).toBe('playing')
@@ -315,11 +328,42 @@ describe('hints', () => {
     for (const move of playHastily(LOST_DEAL)) game.move(move)
     const next = () => {
       game.hint()
+      vi.runAllTimers()
       return game.state.hint
     }
     let hint = next()
     for (let i = 0; i < 200 && hint !== 'none'; i++, hint = next()) expect(game.move(hint!)).toBe(true)
     expect(hint).toBe('none')
+  })
+  // Only Architects' columns seem to move here. A card back from its foundation is the way on, and the game can still be won.
+  it.each([31, 76, 240, 1466])('lead over a card taken back from its foundation (deal %i)', (deal) => {
+    const game = start(memory(), [deal])
+    for (const move of playByHints(deal, 1).moves) game.move(move)
+    vi.runAllTimers()
+    expect(game.state.lost).toBe(false)
+    const hidden = () => Object.entries(game.state.session.table).flatMap(([pile, cards]) => (pile.startsWith('column') ? cards : [])).filter((c) => !c.faceUp).length
+    const before = hidden()
+    const taken: string[] = []
+    for (let i = 0; i < 200 && hidden() === before; i++) {
+      game.hint()
+      vi.runAllTimers()
+      const { hint } = game.state
+      expect(hint).not.toBe('none')
+      taken.push((hint as Move).from)
+      expect(game.move(hint as Move)).toBe(true)
+    }
+    expect(hidden()).toBe(before - 1)
+    expect(taken.some((pile) => ['sun', 'comet', 'moon', 'star'].includes(pile))).toBe(true)
+  })
+  it('find the way again after a card drawn too many', () => {
+    const game = start(memory(), [31])
+    for (const move of playByHints(31, 1).moves) game.move(move)
+    const next = () => { game.hint(); vi.runAllTimers(); return game.state.hint as Move }
+    while (!['sun', 'comet', 'moon', 'star'].includes(next().from)) game.move(game.state.hint as Move)
+    const back = game.state.hint as Move
+    game.move(back)
+    game.draw()
+    expect(next()).not.toMatchObject({ from: back.to, to: back.from })
   })
 })
 

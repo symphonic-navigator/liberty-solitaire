@@ -68,6 +68,10 @@ A Hint button and the key H light up a card and where it goes. Free, as often as
 A hint sees only what the player sees. [D] It shows the best move by the face-up cards, and can be wrong as anybody can. So the
 game never gives away early whether the deal can be won. Where it finds nothing useful, it says so without calling the game lost.
 
+When nothing looks useful and the whole stock has come up, the hint searches for a way to turn over another card and leads along
+it, move by move. It often begins with a card taken back from a foundation, which is easy to miss: the game looks stuck and isn't.
+The search uses only cards the player has seen. [C, after Chris met such a game on 2027-01-01]
+
 ## Ways to build it
 
 | | For | Against |

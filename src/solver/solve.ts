@@ -6,7 +6,7 @@ import { comingUp, fits, houseOf, isRed, positionOf, valueOf } from './position'
 export type Solution = { readonly answer: 'yes'; readonly moves: Move[] } | { readonly answer: 'no' | 'unknown' }
 
 type Kind = 'column-home' | 'row-home' | 'column-column' | 'row-column' | 'home-column'
-interface Step {
+export interface Step {
   readonly kind: Kind
   /** A column, a house, or for the row how many cards lie on the waste when its top card is played. */
   readonly from: number
@@ -163,12 +163,17 @@ export function* searchWin(table: Table, { draw }: KlondikeOptions, limit: numbe
     }
     for (let house = 0; house < 4; house++) {
       const value = home[house]!
-      if (value < 2 || value === 13) continue
+      if (value < 2) continue
       const card = house * 13 + value - 1
       home[house]!--
       const pointless = isFree(card)
       home[house]!++
       if (pointless) continue
+      // An Architect comes back to an empty column, so that a Navigator can wait on him.
+      if (value === 13) {
+        if (empty >= 0) out.push({ kind: 'home-column', from: house, to: empty, count: 1, weight: 5 })
+        continue
+      }
       for (let to = 0; to < 7; to++)
         if (columns[to]!.length && fits(card, columns[to]!)) out.push({ kind: 'home-column', from: house, to, count: 1, weight: 5 })
     }
@@ -242,7 +247,7 @@ export function* searchWin(table: Table, { draw }: KlondikeOptions, limit: numbe
 }
 
 /** The steps as moves of the game, with all the draws between them. The rules check every one of them. */
-function asMoves(start: Table, options: KlondikeOptions, row: readonly number[], path: readonly Step[]): Move[] {
+export function asMoves(start: Table, options: KlondikeOptions, row: readonly number[], path: readonly Omit<Step, 'weight'>[]): Move[] {
   const out: Move[] = []
   let table = start
   const play = (move: Move) => {
