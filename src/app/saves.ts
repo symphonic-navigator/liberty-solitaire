@@ -1,6 +1,7 @@
 import { begin, play, type Session } from '../engine/session'
 import type { Move } from '../engine/table'
 import { klondike, type Draw } from '../rules/klondike/rules'
+import { isLevel, type Level } from './deals'
 import { isLanguage, type Language } from './languages'
 import type { GameRecord, Win } from './record'
 
@@ -16,11 +17,18 @@ export interface SavedGame {
   readonly session: Session
   /** Whether this deal is in the statistics already. */
   readonly counted: boolean
+  /** Missing in a game from before there were levels. */
+  readonly level?: Level
+  readonly solvable: boolean
+  readonly again: boolean
 }
 
 export interface Settings {
   /** For the next deal. */
   readonly draw: Draw
+  readonly level: Level
+  /** Only deals that can be won, without points. */
+  readonly solvable: boolean
   /** Null follows the system. */
   readonly language: Language | null
   readonly music: boolean
@@ -35,7 +43,12 @@ const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
 const isMove = (x: unknown): x is Move =>
   isObject(x) && typeof x.from === 'string' && typeof x.to === 'string' && isCount(x.count)
-const isWin = (x: unknown): x is Win => isObject(x) && isCount(x.deal) && isDraw(x.draw) && typeof x.at === 'number'
+
+function readWin(x: unknown): Win[] {
+  if (!isObject(x) || !isCount(x.deal) || !isDraw(x.draw) || typeof x.at !== 'number') return []
+  const { deal, draw, at, level, solvable } = x
+  return [{ deal, draw, at, ...(isLevel(level) && { level }), ...(solvable === true && { solvable }) }]
+}
 
 function parse(text: string | null): unknown {
   try {
@@ -48,7 +61,7 @@ function parse(text: string | null): unknown {
 /** Plays a saved game again from its moves. Null if anything about it is odd. */
 function replay(data: unknown): SavedGame | null {
   if (!isObject(data) || data.rules !== klondike.id || data.version !== klondike.version) return null
-  const { deal, draw, moves, at, counted } = data
+  const { deal, draw, moves, at, counted, level, solvable, again } = data
   if (!isCount(deal) || !isDraw(draw) || !Array.isArray(moves) || !isCount(at) || at > moves.length) return null
   let all = begin(klondike.deal(deal, { draw }))
   let now = all
@@ -58,7 +71,10 @@ function replay(data: unknown): SavedGame | null {
     all = play(all, move, steps)
     if (all.at === at) now = all
   }
-  return { deal, draw, session: { ...now, played: all.played }, counted: counted === true }
+  return {
+    deal, draw, session: { ...now, played: all.played }, counted: counted === true,
+    ...(isLevel(level) && { level }), solvable: solvable === true, again: again === true,
+  }
 }
 
 export class Saves {
@@ -94,15 +110,20 @@ export class Saves {
 
   keepGame(game: SavedGame | null) {
     if (!game) return this.write(KEY.game, '')
-    const { deal, draw, counted, session } = game
+    const { session, ...rest } = game
     const moves = session.played.map((p) => p.move)
-    this.write(KEY.game, JSON.stringify({ rules: klondike.id, version: klondike.version, deal, draw, counted, at: session.at, moves }))
+    this.write(KEY.game, JSON.stringify({ rules: klondike.id, version: klondike.version, ...rest, at: session.at, moves }))
   }
 
   record(): GameRecord | null {
     const data = parse(this.read(KEY.record))
     if (!isObject(data) || !Array.isArray(data.wins) || !isCount(data.played) || !isCount(data.won)) return null
-    return { played: data.played, won: data.won, wins: data.wins.filter(isWin) }
+    const { played, won, wins, solvablePlayed, seen } = data
+    return {
+      played, won, wins: wins.flatMap(readWin),
+      solvablePlayed: isCount(solvablePlayed) ? solvablePlayed : 0,
+      seen: Array.isArray(seen) ? seen.filter(isCount) : [],
+    }
   }
 
   /** Changes the record as it is now, which another window may have written. */
@@ -115,9 +136,11 @@ export class Saves {
   settings(): Settings {
     const data = parse(this.read(KEY.settings))
     const from = isObject(data) ? data : {}
-    const { draw, language, music, volume } = from
+    const { draw, level, solvable, language, music, volume } = from
     return {
       draw: isDraw(draw) ? draw : 1,
+      level: isLevel(level) ? level : 'easy',
+      solvable: solvable === true,
       language: isLanguage(language) ? language : null,
       music: music !== false,
       volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : 0.6,

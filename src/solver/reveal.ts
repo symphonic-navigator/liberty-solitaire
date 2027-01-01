@@ -1,5 +1,6 @@
-import type { Card, Table } from '../engine/table'
+import type { Table } from '../engine/table'
 import { COLUMNS, HOUSES, type KlondikeOptions } from '../rules/klondike/rules'
+import { comingUp, fits, houseOf, numberOf as number, valueOf } from './position'
 
 /**
  * Can any sequence of legal moves still turn over a face-down card in a column?
@@ -7,12 +8,6 @@ import { COLUMNS, HOUSES, type KlondikeOptions } from '../rules/klondike/rules'
  * position that can be reached has been looked at; if that takes too long, the answer is "unknown".
  */
 export type Reveal = 'yes' | 'no' | 'unknown'
-
-// A card is a number from 0 to 51: house * 13 + value - 1. Sun and Comet are red, Moon and Star black.
-const valueOf = (card: number) => (card % 13) + 1
-const houseOf = (card: number) => Math.floor(card / 13)
-const isRed = (card: number) => card < 26
-const follows = (upper: number, lower: number) => isRed(upper) !== isRed(lower) && valueOf(upper) === valueOf(lower) - 1
 
 interface Position {
   /** The face-up cards of each column, lowest first. */
@@ -25,25 +20,11 @@ interface Position {
   readonly drawn: number
 }
 
-/** Which cards of the row can lie on top of the waste without playing any: counted from 1, over all passes. */
-function comingUp({ row, drawn }: Position, draw: number): number[] {
-  const all = new Set<number>()
-  if (drawn) all.add(drawn)
-  for (const start of [drawn, 0]) {
-    for (let at = start; at < row.length; ) {
-      at = Math.min(at + draw, row.length)
-      all.add(at)
-    }
-  }
-  return [...all]
-}
-
 /**
  * The search itself, in portions: it yields now and then, so that the page can breathe.
  * Until a card turns over, the face-down cards never change, so only the face-up ones are followed.
  */
 export function* searchReveal(table: Table, { draw }: KlondikeOptions, limit: number): Generator<void, Reveal> {
-  const number = (card: Card) => HOUSES.indexOf(card.house) * 13 + card.value - 1
   const covers = COLUMNS.map((column) => table[column]!.some((card) => !card.faceUp))
   // With everything face up, this question has no meaning, and nothing is called lost.
   if (!covers.includes(true)) return 'yes'
@@ -66,8 +47,6 @@ export function* searchReveal(table: Table, { draw }: KlondikeOptions, limit: nu
   const open = [start]
   const isHome = (at: Position, card: number) => at.home[houseOf(card)] === valueOf(card) - 1
   const withHome = (at: Position, card: number, by: 1 | -1) => at.home.map((n, h) => (h === houseOf(card) ? n + by : n))
-  const fits = (card: number, column: readonly number[]) =>
-    column.length ? follows(card, column.at(-1)!) : valueOf(card) === 13
 
   let steps = 0
   for (let at = open.pop(); at; at = open.pop()) {
@@ -79,7 +58,7 @@ export function* searchReveal(table: Table, { draw }: KlondikeOptions, limit: nu
     const onto = (to: number, cards: readonly number[]) => (column: readonly number[], i: number) =>
       i === to ? [...column, ...cards] : column
 
-    const ups = comingUp(at, draw)
+    const ups = comingUp(at.row.length, at.drawn, draw)
     const taken = (up: number) => ({ row: at!.row.toSpliced(up - 1, 1), drawn: up - 1 })
 
     for (const up of ups) {

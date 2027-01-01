@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { applySteps, type Move, type Table } from '../../src/engine/table'
 import { klondike } from '../../src/rules/klondike/rules'
 import { LOST_DEAL, playHastily } from '../support/hasty'
+import list from '../../src/app/deals/klondike.json' with { type: 'json' }
 import won from '../support/won-game.json' with { type: 'json' }
 
 const moves = won.moves as Move[]
@@ -13,14 +14,17 @@ async function enter(page: Page) {
   await expect(page.getByTestId('doors')).toHaveCount(0)
 }
 
-/** Opens the game with a known deal, by steering the browser's random numbers. */
-async function open(page: Page, deal = won.deal) {
+const save = (deal: number, more: object = {}) =>
+  JSON.stringify({ rules: 'klondike', version: 1, deal, draw: 1, level: 'easy', counted: false, at: 0, moves: [], ...more })
+
+/** Opens the game with a known deal, just dealt. */
+async function open(page: Page, game = save(won.deal)) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-  await page.addInitScript((n) => {
-    crypto.getRandomValues = ((a: Uint32Array) => a.fill(n - 1)) as typeof crypto.getRandomValues
-  }, deal)
+  await page.addInitScript((text) => {
+    if (localStorage.getItem('liberty-solitaire/game') === null) localStorage.setItem('liberty-solitaire/game', text)
+  }, game)
   await page.goto('/')
   await enter(page)
   await expect(page.locator('[data-card]')).toHaveCount(52)
@@ -141,6 +145,8 @@ test('asks before it leaves a running game, and switches language and draw mode'
   await expect(page.getByText('Ab dem nächsten Blatt')).toBeVisible()
   await page.keyboard.press('Escape')
   await page.keyboard.press('n')
+  await page.getByRole('dialog', { name: 'Neues Spiel beginnen?' }).getByRole('button', { name: 'Neues Spiel' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Dieses Blatt wäre lösbar gewesen.')
   await page.getByRole('dialog').getByRole('button', { name: 'Neues Spiel' }).click()
   await page.keyboard.press('Space')
   await expect(page.locator('[data-pile=waste]')).toHaveCount(3)
@@ -189,4 +195,56 @@ test('a lost game says so, and undo leads out of it', async ({ page }) => {
   await expect(message).toHaveCount(0)
   for (let i = 0; i < played.length; i++) await page.keyboard.press('Control+z')
   await expect(page.locator('.lost')).toHaveCount(0)
+})
+
+test('levels, odds and points: chosen in the menu, shown with the next deal', async ({ page }) => {
+  await open(page)
+  const about = page.getByTestId('about')
+  await expect(about).toContainText('Easy · 1,000')
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('button', { name: /Hard/ }).click()
+  await expect(page.getByTestId('odds')).toHaveText('1 in 5 can’t be won')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('n')
+  await expect(about).toHaveText('Hard · 2,500 · 1 in 5 can’t be won')
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByLabel('Solvable deals only').check()
+  await expect(page.getByTestId('odds')).toHaveText('every deal can be won')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('n')
+  await expect(about).toHaveText('Hard · no points · every deal can be won')
+})
+
+const truths = [
+  ['winnable', 'This deal could have been won.'],
+  ['unwinnable', 'This one could not be won.'],
+] as const
+for (const [kind, text] of truths) {
+  test(`giving up tells the truth about a deal that is ${kind}`, async ({ page }) => {
+    await open(page, save(list[1].levels.easy[kind][0]!))
+    await page.keyboard.press('Space')
+    await page.keyboard.press('n')
+    await page.getByRole('dialog').getByRole('button', { name: 'New game' }).click()
+    const truth = page.getByRole('dialog')
+    await expect(truth).toContainText(text)
+    const again = truth.getByRole('button', { name: /Try it again/ })
+    if (kind === 'unwinnable') {
+      await expect(again).toHaveCount(0)
+      await truth.getByRole('button', { name: 'New game' }).click()
+    } else {
+      await again.click()
+      await expect(page.getByTestId('about')).toHaveText('Easy · no points')
+    }
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('[data-pile=stock]')).toHaveCount(24)
+  })
+}
+
+test('a hint lights up cards and their place, until the next move', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('h')
+  const lit = page.locator('.hinted, [data-slot].border-petrol')
+  await expect(lit.first()).toBeVisible()
+  await page.keyboard.press('Space')
+  await expect(lit).toHaveCount(0)
 })

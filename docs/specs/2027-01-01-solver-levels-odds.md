@@ -1,6 +1,6 @@
 # Solver, levels and honest odds
 
-Status: **waiting for Chris's review.** Nothing is built yet.
+Status: **approved by Chris, 2027-01-01.** Hints know only what the player can see [D].
 
 Marks: **[D]** decided by Chris, **[P]** proposed in the notes, **[C]** Claude's call in this spec. All but [D] is open to change.
 Builds on the [first round](2027-01-01-first-playable-klondike.md) and on [lost games](2027-01-01-music-doors-lost-games.md).
@@ -65,18 +65,14 @@ The share is exact, because we make it. Among random deals, about 1 in 10 can't 
 
 A Hint button and the key H light up a card and where it goes. Free, as often as you like. [C]
 
-**Open question for Chris: may a hint know the face-down cards?**
-
-- **No (recommended).** It shows the best move by what you can see yourself, and can be wrong as you can. The game never gives
-  away early whether the deal can be won.
-- **Yes.** The solver shows a move that truly leads to a win. But "no move leads to a win" would then tell the truth about the
-  deal before you give up, and a hint after every move would win every winnable deal.
+A hint sees only what the player sees. [D] It shows the best move by the face-up cards, and can be wrong as anybody can. So the
+game never gives away early whether the deal can be won. Where it finds nothing useful, it says so without calling the game lost.
 
 ## Ways to build it
 
 | | For | Against |
 |---|---|---|
-| **Rate deals ahead, ship the list** (chosen) [C] | a new game starts at once; the solver gets minutes where a phone has seconds; the odds are counted, not estimated | a finite number of deals |
+| **Rate deals ahead, ship the list** (chosen) [C] | a new game starts at once; phones stay cool; the odds are counted, not estimated | a finite number of deals |
 | Rate each deal in the browser before dealing | endless deals | waiting, hot phones, and many more undecided deals |
 | Take over an existing solver | less to write | another language in the build, its own rules and license; ours is already fast enough |
 
@@ -99,6 +95,16 @@ Measured on 2027-01-01 with a quick solver in plain JavaScript, not part of the 
 
 So the solver is feasible, and the simple player tells deals apart well. Draw 3 is so much harder that it needs its own cuts.
 On the 75 deals that both could decide, the fast search and one without its two main shortcuts never disagreed.
+
+The finished solver, over 13,000 random deals for each draw mode and up to 200,000 positions each:
+
+| | Draw 1 | Draw 3 |
+|---|---|---|
+| Winnable, proved by playing it out | 85.5% | 75.0% |
+| Unwinnable, proved | 3.4% | 10.3% |
+| Undecided, not in the list | 11.1% | 14.7% |
+| The simple player wins, in an easy deal | at least 70.25% | at least 13.25% |
+| The simple player wins, in a hard deal | less than 27.25% | less than 1.5% |
 
 ## Done when
 

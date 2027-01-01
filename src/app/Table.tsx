@@ -37,6 +37,10 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [target, setTarget] = useState<string | null>(null)
   const layout = layOut(table, size.width, size.height)
+  const hint = state.hint === 'none' ? null : state.hint
+  const draws = hint && (hint.from === 'stock' || hint.to === 'stock')
+  const hinted = hint && !draws ? table[hint.from]!.slice(-hint.count) : []
+  const aim = target ?? (draws ? 'stock' : hint?.to)
 
   useLayoutEffect(() => {
     const measure = () => setSize({ width: box.current!.clientWidth, height: box.current!.clientHeight })
@@ -157,7 +161,7 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
   return (
     <div
       ref={box}
-      className={`relative min-h-0 flex-1 touch-none ${state.lost ? 'lost' : ''}`}
+      className={`relative min-h-0 flex-1 touch-none ${state.lost || state.phase === 'over' ? 'lost' : ''}`}
       onPointerDown={press}
       onPointerMove={drag}
       onPointerUp={release(true)}
@@ -165,7 +169,7 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
       data-testid="table"
     >
       {piles.map(([pile, place]) => (
-        <Slot key={pile} pile={pile} t={t} lit={target === pile} size={side} place={target === pile ? litPlace(pile, table[pile]!, layout) : place} />
+        <Slot key={pile} pile={pile} t={t} lit={aim === pile} empty={!table[pile]!.length} size={side} place={aim === pile ? litPlace(pile, table[pile]!, layout) : place} />
       ))}
       {byId.map(({ pile, card, top }) => (
         <div
@@ -174,7 +178,7 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
             if (element) elements.current.set(card.id, element)
             return () => void elements.current.delete(card.id)
           }}
-          className={`card ${card.faceUp && canTake(pile, top ? [card] : [card, card]) ? 'can-take' : ''} ${pile === 'stock' ? 'cursor-pointer' : ''}`}
+          className={`card ${card.faceUp && canTake(pile, top ? [card] : [card, card]) ? 'can-take' : ''} ${pile === 'stock' ? 'cursor-pointer' : ''} ${hinted.includes(card) ? 'hinted' : ''}`}
           style={side}
           data-card={card.id}
           data-pile={pile}
@@ -253,11 +257,12 @@ interface SlotProps {
   pile: string
   t: Texts
   lit: boolean
+  empty: boolean
   size: { width: number; height: number }
   place: { x: number; y: number }
 }
 
-function Slot({ pile, t, lit, size, place }: SlotProps) {
+function Slot({ pile, t, lit, empty, size, place }: SlotProps) {
   const house = HOUSES.find((h) => h === pile)
   const column = (COLUMNS as readonly string[]).indexOf(pile) + 1
   const label = house
@@ -271,7 +276,7 @@ function Slot({ pile, t, lit, size, place }: SlotProps) {
       aria-label={label}
       data-slot={pile}
     >
-      {!lit && (
+      {(!lit || empty) && (
         <svg viewBox="0 0 200 300" className="size-full" aria-hidden="true">
           {house && <path d={sign(house, 100, 150, 46)} fill="none" stroke={PALETTE[house].tone} strokeWidth="2.5" />}
           {pile === 'stock' && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}

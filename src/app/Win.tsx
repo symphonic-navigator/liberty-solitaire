@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { HOUSES } from '../rules/klondike/rules'
-import type { GameState } from './game'
+import { gainOf, type GameState } from './game'
 import type { Jukebox } from './jukebox'
 import { say, type Texts } from './languages'
 import { drawLaunch, FIRST_IGNITION, LAUNCH_LENGTH } from './launch'
@@ -19,6 +19,8 @@ export function Win({ state, t, language, jukebox, onNext }: Props) {
   const [done, setDone] = useState(calm)
   const [counted, setCounted] = useState(false)
   const { wins } = state.record
+  const gain = gainOf(state)
+  const points = (n: number) => say(t.points, { points: n.toLocaleString(language) })
 
   useEffect(() => jukebox.launch(done ? 0 : LANDING + FIRST_IGNITION), [])
 
@@ -90,9 +92,11 @@ export function Win({ state, t, language, jukebox, onNext }: Props) {
         <div className="framed relative mx-4 mt-[30vh] px-8 py-7 text-center sm:px-14" role="alertdialog" aria-label={t.wonTitle}>
           <h2 className="font-title text-4xl text-gold sm:text-6xl">{t.wonTitle}</h2>
           <p className="mt-3 text-lg">{t.wonText}</p>
-          <p className="my-3 font-title text-3xl text-gold">+{say(t.points, { points: pointsFor(state.draw).toLocaleString(language) })}</p>
+          {gain
+            ? <p className="my-3 font-title text-3xl text-gold">+{points(gain)}</p>
+            : <p className="mx-auto my-3 max-w-md text-gold">{state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(state.draw, state.level)) })}</p>}
           <div className="mb-5 flex justify-center">
-            <Score value={scoreOf(counted ? wins : wins.slice(0, -1))} label={t.score} language={language} />
+            <Score value={scoreOf(counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />
           </div>
           <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}</button>
         </div>

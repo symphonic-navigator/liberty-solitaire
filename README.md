@@ -10,9 +10,25 @@ king. Win, and the four towers lift off.
 ## State
 
 First playable version: Klondike with draw 1 or draw 3, unlimited undo, auto-resolve, a score across all games, and five
-languages (German, English, French, Spanish, Italian). Three songs, lift doors, and a detector that says so when a game can't
-be won any more. Still to come: a full solver with honest odds and difficulty levels, controller support, desktop builds. See
-the [specs](docs/specs).
+languages (German, English, French, Spanish, Italian). Three songs, lift doors, hints, and a detector that says so when a game
+can't be won any more. Still to come: controller support, desktop builds. See the [specs](docs/specs).
+
+## Honest odds
+
+Some deals of Klondike can't be won. Most games keep quiet about it. This one tells you how many, and after you give up, it
+says whether yours could have been won.
+
+| Level | Can't be won | Draw 1 | Draw 3 |
+|---|---|---|---|
+| Easy | 1 in 20 | 1,000 points | 2,000 |
+| Medium | 1 in 10 | 1,500 | 3,000 |
+| Hard | 1 in 5 | 2,500 | 5,000 |
+
+The game ships with a [list of 18,000 deals](src/app/deals/klondike.json). A solver has found a win for each winnable deal, or
+proved that there is none. The level comes from a simulated player who sees only what you see and plays each winnable deal 400
+times: the more often it gets stuck, the harder the deal. "Solvable deals only" leaves the unwinnable ones out, without points.
+
+`pnpm rate` makes the list anew, with the same result every time. It takes about half an hour on four cores.
 
 ## Controls
 
@@ -23,6 +39,7 @@ the [specs](docs/specs).
 | Click on the stock, Space | draws |
 | Ctrl+Z / Ctrl+Shift+Z | undo / redo |
 | F | finishes the game, when no decision is left |
+| H | hint: the best move by the cards you can see |
 | N | new game |
 | M | music off and on |
 | Esc | puts a held card back |
@@ -43,9 +60,10 @@ pnpm e2e          # plays the built game in a browser
 |---|---|
 | `src/engine` | piles, moves, undo, seeded shuffle; knows no particular game |
 | `src/rules/klondike` | the rules of Klondike and auto-resolve |
-| `src/solver` | finds out whether a game is lost |
+| `src/solver` | finds out whether a deal can be won and whether a game is lost; the simulated player, who also gives the hints |
 | `src/art/art-deco` | the cards, drawn by code |
-| `src/app` | table, motion, score, languages |
+| `src/app` | table, motion, score, languages, the list of deals |
+| `tools` | makes the list of deals |
 
 Another language is one more file in `src/app/languages`.
 
