@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { vegasKind } from '../src/app/games/vegas'
 import { applySteps, type Move, type Table } from '../src/engine/table'
 import { resolve } from '../src/rules/klondike/resolve'
-import { klondike as k, type Draw } from '../src/rules/klondike/rules'
+import { HOUSES, klondike as k, type Draw } from '../src/rules/klondike/rules'
 import { cashOf, homeOf, passesOf, turnsLeft } from '../src/rules/klondike/vegas'
 import { searchEarn } from '../src/solver/earn'
 import { dice, playAtRandom } from './support/plain-search'
@@ -76,16 +76,23 @@ describe('"Finish"', () => {
   it.each(DRAWS)('draw %i: is offered only if the passes are enough', (draw) => {
     const pick = dice(5)
     const needed = new Set<number>()
-    for (let deal = 1; deal <= 300; deal++) {
-      const table = playAtRandom(k.deal(deal, { draw }), draw, 400, pick)
+    for (let i = 0; i < 2000; i++) {
+      // The end of a game: the last cards lie in the stock, in any order.
+      const all = Object.values(k.deal(1 + i, { draw })).flat()
+      const isLast = (value: number) => value > 11 - pick(2)
+      const home = Object.fromEntries(HOUSES.map((house) => [house, all.filter((c) => c.house === house).sort((a, b) => a.value - b.value).map((c) => ({ ...c, faceUp: true }))]))
+      const stock = HOUSES.flatMap((house) => home[house]!.splice(home[house]!.findIndex((c) => isLast(c.value)))).map((c) => ({ ...c, faceUp: false }))
+      stock.sort((a, b) => all.findIndex((c) => c.id === a.id) - all.findIndex((c) => c.id === b.id))
+      const table: Table = { ...Object.fromEntries(k.piles.map((pile) => [pile, []])), ...home, stock }
       const free = resolve(table, { draw })
       if (!free) continue
       const turns = free.filter(isTurnover).length
       needed.add(turns)
       expect(resolve(table, { draw }, turns)).toEqual(free)
+      expect(vegasKind(turns).finish(table, draw)).toEqual(free)
       if (turns) expect(resolve(table, { draw }, turns - 1)).toBeNull()
     }
-    expect(Math.max(...needed)).toBeGreaterThan(0)
+    expect([...needed].sort()).toEqual(expect.arrayContaining(draw === 1 ? [0, 1] : [0, 1, 2]))
   })
 })
 
