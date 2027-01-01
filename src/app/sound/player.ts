@@ -4,8 +4,8 @@ import type { Cue } from './cues'
 import { RATE, render, VERSIONS, type Sound } from './synth'
 import type { Delivery, Order } from './workshop'
 
-/** At the same setting the sounds lie a little below the music. */
-const STRENGTH = 1.4
+/** At the same setting the sounds lie well below the music. Set by Chris's ear. */
+const STRENGTH = 0.85
 /** A sound that had to wait longer than this for the browser comes too late. Seconds. */
 const LATE = 0.15
 const VARIED: readonly Sound[] = ['pick', 'put', 'deal', 'slide', 'flip', 'riffle', 'rocket']
