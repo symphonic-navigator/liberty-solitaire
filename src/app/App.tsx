@@ -1,26 +1,31 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { canRedo, canUndo, type Session } from '../engine/session'
 import { Controllers, type Command, type Pad } from './controllers'
+import { Clock } from './Clock'
 import type { Cursor, Direction } from './cursor'
 import { Dialog } from './Dialog'
 import { Doors, type DoorState } from './Doors'
-import { LEVELS, type Level } from './deals/list'
 import { isSlider, moveFocus, pressFocused } from './focus'
 import { gainOf, totalOf, type Game } from './game'
-import { KINDS, kindOf } from './games'
-import type { GameId, Kind } from './games/kind'
+import { kindOf } from './games'
+import type { GameId } from './games/kind'
 import type { Jukebox } from './jukebox'
 import { Key, type Shown } from './Key'
-import { LANGUAGE_NAMES, LANGUAGES, pickLanguage, say, texts, type Texts } from './languages'
-import { pointsFor, solvableOf } from './record'
+import { pickLanguage, say, texts } from './languages'
+import { Menu } from './menu/Menu'
+import { setSpeed } from './motion'
+import { oddsText } from './names'
 import { Score } from './Score'
 import { Seat } from './seat'
 import type { Sounds } from './sound/player'
 import { Table } from './Table'
+import { readTable, tellOf } from './tell'
 import { SKIP, Win } from './Win'
 
 /** What lies over the table and takes all input: a dialog, or the sign after a win. */
 const dialogNow = () => document.querySelector('dialog[open], [role=alertdialog]')
+
+const focusTable = () => document.querySelector<HTMLElement>('[role=application]')?.focus({ preventScroll: true })
 
 /** So that the space bar still draws after a click on a button. */
 const keepFocus = (e: MouseEvent) => e.preventDefault()
@@ -28,12 +33,14 @@ const keepFocus = (e: MouseEvent) => e.preventDefault()
 const ARROWS: Readonly<Record<string, Direction>> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 const isArrow = (command: Command): command is Direction => ['up', 'down', 'left', 'right'].includes(command)
 
+const CONTRAST = matchMedia('(prefers-contrast: more)')
+const onContrast = (listener: () => void) => {
+  CONTRAST.addEventListener('change', listener)
+  return () => CONTRAST.removeEventListener('change', listener)
+}
+
 /** How far a mouse moves, in pixels, before it takes over. A bump against the table doesn't count. */
 const MOUSE_WAKES = 8
-
-/** What a player can choose apart from the level. */
-const modeName = (t: Texts, { id }: Kind, mode: number) =>
-  id === 'klondike' ? (mode === 1 ? t.drawOne : t.drawThree) : mode === 1 ? t.oneHouse : t.twoHouses
 
 interface Props { game: Game; cursor: Cursor; jukebox: Jukebox; sounds: Sounds }
 
@@ -47,27 +54,26 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const [warned, setWarned] = useState(false)
   const [doors, setDoors] = useState<DoorState>('closed')
   const [quiet, setQuiet] = useState(false) // the message about a lost game was put away
-  const { session, phase, settings, record, deal, mode, level, truth, lesson } = state
+  const { session, phase, settings, deal, mode, level, truth, lesson } = state
   const kind = kindOf(state.game)
   const language = settings.language ?? pickLanguage(navigator.languages)
   const t = texts[language]
   const number = (n: number) => n.toLocaleString(language)
-  const points = (n: number) => say(t.points, { points: number(n) })
   const close = () => setOpen(null)
-  const solvable = solvableOf(kind, record.wins)
+
+  setSpeed(settings.speed)
+  const wantsContrast = useSyncExternalStore(onContrast, () => CONTRAST.matches)
+  useEffect(() => void document.documentElement.classList.toggle('contrast', settings.highContrast || wantsContrast), [settings.highContrast, wantsContrast])
+  useEffect(() => void document.documentElement.classList.toggle('still', settings.speed === 'none'), [settings.speed])
 
   const gain = gainOf(state)
-  const oddsText = (mode: number, level: Level, solvable: boolean) => {
-    const odds = solvable ? null : kind.oddsOf(mode, level)
-    return odds ? say(t.odds, { n: odds }) : t.allSolvable
-  }
   // The odds belong to the list. A deal from before the list has none.
   const isListed = useMemo(() => !!kind.verdictOf(deal, mode), [kind, deal, mode])
   const about = lesson
     ? [kind.name, t.howTo, say(t.lessonOf, { n: lesson.at + 1, all: kind.lessons.length })]
     : [t.levels[level], gain ? number(gain) : t.noPoints]
   if (!lesson && state.game !== 'klondike') about.unshift(kind.name)
-  if (!lesson && (state.solvable || (!state.again && isListed))) about.push(oddsText(mode, level, state.solvable))
+  if (!lesson && (state.solvable || (!state.again && isListed))) about.push(oddsText(t, kind, mode, level, state.solvable))
 
   const newGame = () => {
     if (lesson) return game.stopTeaching()
@@ -109,7 +115,8 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     setOpen(null)
     game.switchTo(id)
     const { settings } = game.state
-    if (!settings.taught && kindOf(id).lessons.length) setOpen('offer')
+    // Whoever finds this game knows Klondike, as likely as not.
+    if (id !== 'klondike' && !settings.taught && kindOf(id).lessons.length) setOpen('offer')
   }
   /** The answer to whether somebody wants to be shown a game. It is asked only once. */
   const answerOffer = (yes: boolean) => {
@@ -129,6 +136,42 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     hand.current = place.held ? session : null
   }, [place.held])
   useEffect(() => { if (!state.lost) setQuiet(false) }, [state.lost])
+
+  // What just happened, in words.
+  const [told, setTold] = useState({ text: '', count: 0 })
+  const tell = (text: string) => text && setTold(({ count }) => ({ text, count: count + 1 }))
+  const before = useRef(state)
+  useEffect(() => {
+    tell(tellOf(t, game.board, before.current, state))
+    before.current = state
+  }, [state])
+
+  // The clock runs while somebody can play.
+  const [hidden, setHidden] = useState(document.hidden)
+  useEffect(() => {
+    const look = () => setHidden(document.hidden)
+    const leave = () => game.rest()
+    document.addEventListener('visibilitychange', look)
+    addEventListener('pagehide', leave)
+    return () => {
+      document.removeEventListener('visibilitychange', look)
+      removeEventListener('pagehide', leave)
+    }
+  }, [])
+  const runs = doors === 'open' && !open && !hidden
+  useEffect(() => {
+    if (!runs) return
+    game.wakeClock()
+    const timer = setInterval(() => game.tick(), 1000)
+    return () => {
+      clearInterval(timer)
+      game.rest()
+    }
+  }, [runs])
+  // A screen reader hands the keys to the game only while the table has the focus.
+  useEffect(() => {
+    if (doors === 'open' && !dialogNow() && document.activeElement === document.body) focusTable()
+  }, [doors, open, truth])
 
   useEffect(() => void (document.documentElement.lang = language), [language])
   useEffect(() => {
@@ -159,6 +202,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
       else if (key === 'n') act = newGame
       else if (key === 'm') act = toggleMusic
       else if (key === 'h') act = () => game.hint()
+      else if (key === 't') act = () => tell(readTable(t, game.board, session.table, place.at?.pile))
       if (!act) return
       e.preventDefault()
       act()
@@ -174,7 +218,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
 
   /** What a key or a button of a controller asks for, at the table. */
   const run = (command: Command) => {
-    if (isArrow(command) || command === 'press') (document.activeElement as HTMLElement | null)?.blur()
+    if (isArrow(command) || command === 'press') focusTable()
     if (isArrow(command)) cursor.move(command)
     else if (command === 'press' && lesson?.done) game.teach(lesson.at + 1)
     else if (command === 'press') cursor.press()
@@ -266,6 +310,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
       <header inert={shut} className="flex h-14 shrink-0 items-center gap-4 border-b border-gold/40 bg-night/60 px-4">
         <h1 className="mr-auto truncate pt-1 font-title text-xl text-gold sm:text-2xl">Liberty Solitaire</h1>
         <p className="hidden truncate pt-1 lg:block" data-testid="about">{about.join(' · ')}</p>
+        {settings.counters && !lesson && <Clock game={game} t={t} className="hidden pt-1 whitespace-nowrap lg:inline" />}
         <Score value={totalOf(state)} label={t.score} language={language} testId="score" />
         <button className="button px-3!" aria-label={t.music} aria-pressed={settings.music} title={`${t.music} (M)`} onClick={toggleMusic} onMouseDown={keepFocus}>
           <svg viewBox="0 0 24 24" className="-mt-1 size-6" aria-hidden="true">
@@ -279,7 +324,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
           <span className="max-sm:hidden"><Key shown={shown} command="menu" /></span>
         </button>
       </header>
-      <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden">{about.join(' · ')}</p>
+      <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden">{about.join(' · ')}{settings.counters && !lesson && <> · <Clock game={game} t={t} className="whitespace-nowrap" /></>}</p>
 
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
       {doors === 'closed' ? <div className="flex-1" /> : <Table key={`${state.game} ${lesson?.at ?? ''}`} game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} />}
@@ -377,80 +422,11 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
       )}
 
       {open === 'menu' && (
-        <Dialog title={t.menu} onClose={close}>
-          <button className={`button w-full ${KINDS.length > 1 ? 'mb-2' : 'mb-6'}`} onClick={() => { close(); newGame() }}>{t.newGame}</button>
-          {KINDS.length > 1 && (
-            <div className="mb-2 grid grid-cols-3 gap-2" role="group" aria-label={t.game}>
-              {KINDS.map(({ id, name }) => (
-                <button key={id} className={`button px-1! ${id === state.game ? 'chosen' : ''}`} aria-pressed={id === state.game} onClick={() => choose(id)}>{name}</button>
-              ))}
-            </div>
-          )}
-          {kind.lessons.length > 0 && <button className="button w-full" onClick={() => { close(); game.teach() }}>{t.howTo}</button>}
-          <h3 className="mt-6 mb-2 font-semibold">{t.nextDeal}</h3>
-          {kind.modes.length > 1 && (
-            <div className="mb-2 grid grid-cols-2 gap-2">
-              {kind.modes.map((m) => (
-                <button key={m} className={`button px-1! ${settings.mode === m ? 'chosen' : ''}`} aria-pressed={settings.mode === m} onClick={() => game.change({ mode: m })}>
-                  {modeName(t, kind, m)}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="mb-2 grid grid-cols-3 gap-2" role="group" aria-label={t.level}>
-            {LEVELS.map((l) => (
-              <button key={l} className={`button px-1! py-2 ${settings.level === l ? 'chosen' : ''}`} aria-pressed={settings.level === l} onClick={() => game.change({ level: l })}>
-                {t.levels[l]}
-                <span className="block text-sm font-normal">{settings.solvable ? t.noPoints : number(pointsFor(kind, settings.mode, l))}</span>
-              </button>
-            ))}
-          </div>
-          <p className="mb-3 text-center text-gold" data-testid="odds">{oddsText(settings.mode, settings.level, settings.solvable)}</p>
-          {kind.risky && (
-            <label className="flex min-h-11 cursor-pointer items-center gap-3">
-              <input type="checkbox" className="size-6 shrink-0 accent-gold" checked={settings.solvable} onChange={(e) => game.change({ solvable: e.target.checked })} />
-              <span>{t.solvableOnly}<span className="block text-sm">{t.solvableNote}</span></span>
-            </label>
-          )}
-          <h3 className="mt-6 mb-2 font-semibold">{t.language}</h3>
-          <div className="mb-6 grid grid-cols-3 gap-2" role="group" aria-label={t.language}>
-            {[null, ...LANGUAGES].map((l) => (
-              <button key={l} className={`button px-1! ${l ? '' : 'text-sm/tight'} ${settings.language === l ? 'chosen' : ''}`} aria-pressed={settings.language === l} onClick={() => game.change({ language: l })}>
-                {l ? LANGUAGE_NAMES[l] : t.system}
-              </button>
-            ))}
-          </div>
-          <label className="mb-1 block font-semibold" htmlFor="volume">{t.music}: {t.volume}</label>
-          <input
-            id="volume" type="range" min="0" max="100" className="mb-6 h-11 w-full accent-gold"
-            value={settings.music ? Math.round(settings.volume * 100) : 0}
-            onChange={(e) => game.change({ music: e.target.value !== '0', ...(e.target.value !== '0' && { volume: Number(e.target.value) / 100 }) })}
-          />
-          <label className="mb-1 block font-semibold" htmlFor="sounds">{t.sounds}: {t.volume}</label>
-          <input
-            id="sounds" type="range" min="0" max="100" className="mb-6 h-11 w-full accent-gold"
-            value={Math.round(settings.sounds * 100)}
-            onChange={(e) => {
-              const volume = Number(e.target.value) / 100
-              game.change({ sounds: volume })
-              // Heard at once, so that nobody has to guess.
-              sounds.set(volume)
-              sounds.play([{ sound: 'put' }])
-            }}
-          />
-          <h3 className="mb-1 font-semibold">{t.statistics}{KINDS.length > 1 && `: ${kind.name}`}</h3>
-          <p>{t.played}: {number(record.played)} · {t.won}: {number(record.won)}</p>
-          {(record.solvablePlayed > 0 || solvable.won > 0) && (
-            <p>{t.solvableOnly}: {t.played}: {number(record.solvablePlayed)} · {t.won}: {number(solvable.won)} · {say(t.worth, { points: points(solvable.worth) })}</p>
-          )}
-          <p className="mb-6">{say(t.dealNumber, { deal: String(deal) })}</p>
-          <button className="button w-full" onClick={close}>{t.close}</button>
-          <p className="mt-5 text-center text-base/relaxed">
-            {t.musicBy}<br />
-            <a className="text-gold underline underline-offset-4" href="https://github.com/symphonic-navigator/liberty-solitaire" target="_blank" rel="noopener">{t.source}</a>
-          </p>
-        </Dialog>
+        <Menu game={game} state={state} t={t} sounds={sounds} language={language} number={number} onClose={close} onNew={() => { close(); newGame() }} onChoose={choose} />
       )}
+
+      {/* What only a screen reader says. The space makes it speak when the same thing happens twice. */}
+      <p className="sr-only" role="log" aria-live="polite" data-testid="told">{told.text}{told.count % 2 ? '\u00a0' : ''}</p>
     </div>
   )
 }

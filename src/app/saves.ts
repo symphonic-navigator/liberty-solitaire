@@ -4,6 +4,7 @@ import { isLevel, type Level } from './deals/list'
 import { isGame, kindOf } from './games'
 import type { GameId, Kind } from './games/kind'
 import { isLanguage, type Language } from './languages'
+import { isSpeed, type Speed } from './motion'
 import type { GameRecord, Win } from './record'
 
 /** Both may throw: a browser can refuse to keep anything. */
@@ -22,6 +23,8 @@ export interface SavedGame {
   readonly level?: Level
   readonly solvable: boolean
   readonly again: boolean
+  /** Milliseconds played. Null in a game that began before there was a clock. */
+  readonly time: number | null
 }
 
 /** What is set for the next deal of one game. */
@@ -41,6 +44,14 @@ interface SharedSettings {
   readonly volume: number
   /** The volume of the sounds, from 0, which is off, to 1. */
   readonly sounds: number
+  /** One click sends a card to its most likely place. Null: the player has not chosen yet, so it is the start value. */
+  readonly oneClick: boolean | null
+  readonly speed: Speed
+  readonly leftHanded: boolean
+  /** Otherwise as the system wants it. */
+  readonly highContrast: boolean
+  /** Shows time and moves. */
+  readonly counters: boolean
 }
 export type Settings = OwnSettings & SharedSettings
 
@@ -76,7 +87,7 @@ function parse(text: string | null): unknown {
 /** Plays a saved game again from its moves. Null if anything about it is odd. */
 function replay(kind: Kind, data: unknown): SavedGame | null {
   if (!isObject(data) || data.rules !== kind.id || data.version !== kind.version) return null
-  const { [modeName(kind.id)]: mode, deal, moves, at, counted, level, solvable, again } = data
+  const { [modeName(kind.id)]: mode, deal, moves, at, counted, level, solvable, again, time } = data
   if (!isCount(deal) || !isMode(kind, mode) || !Array.isArray(moves) || !isCount(at) || at > moves.length) return null
   let all = begin(kind.deal(deal, mode))
   let now = all
@@ -89,6 +100,7 @@ function replay(kind: Kind, data: unknown): SavedGame | null {
   return {
     deal, mode, session: { ...now, played: all.played }, counted: counted === true,
     ...(isLevel(level) && { level }), solvable: solvable === true, again: again === true,
+    time: typeof time === 'number' && time >= 0 ? time : counted === true ? null : 0,
   }
 }
 
@@ -166,7 +178,7 @@ export class Saves {
 
   settings(id: GameId): Settings {
     const all = this.savedSettings()
-    const { language, music, volume, sounds } = all
+    const { language, music, volume, sounds, oneClick, speed, leftHanded, highContrast, counters } = all
     const own = id === 'klondike' ? all : isObject(all[id]) ? all[id] : {}
     const mode = own[modeName(id)]
     const kind = kindOf(id)
@@ -180,6 +192,11 @@ export class Saves {
       volume: isShare(volume) ? volume : 0.6,
       // Who had switched the music off before there were sounds wants it quiet.
       sounds: isShare(sounds) ? sounds : music === false ? 0 : 0.6,
+      oneClick: typeof oneClick === 'boolean' ? oneClick : null,
+      speed: isSpeed(speed) ? speed : 'normal',
+      leftHanded: leftHanded === true,
+      highContrast: highContrast === true,
+      counters: counters === true,
     }
   }
 

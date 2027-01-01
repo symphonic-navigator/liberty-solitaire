@@ -17,6 +17,7 @@ export const freecellKind: Kind = {
     columns: COLUMNS,
     homes: HOUSES,
     upper: Object.fromEntries([...CELLS, ...HOUSES].map((pile, i) => [pile, i])),
+    upperLeftHanded: Object.fromEntries([...HOUSES, ...CELLS].map((pile, i) => [pile, i])),
   },
   modes: [1],
   risky: false,
