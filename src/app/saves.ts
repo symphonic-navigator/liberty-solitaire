@@ -22,6 +22,7 @@ export interface SavedGame {
   readonly level?: Level
   readonly solvable: boolean
   readonly again: boolean
+  readonly vegas: boolean
 }
 
 /** What is set for the next deal of one game. */
@@ -30,6 +31,8 @@ interface OwnSettings {
   readonly level: Level
   /** Only deals that can be won, without points. */
   readonly solvable: boolean
+  /** Klondike for money. */
+  readonly vegas: boolean
   /** The tutorial was offered already. */
   readonly taught: boolean
 }
@@ -76,7 +79,7 @@ function parse(text: string | null): unknown {
 /** Plays a saved game again from its moves. Null if anything about it is odd. */
 function replay(kind: Kind, data: unknown): SavedGame | null {
   if (!isObject(data) || data.rules !== kind.id || data.version !== kind.version) return null
-  const { [modeName(kind.id)]: mode, deal, moves, at, counted, level, solvable, again } = data
+  const { [modeName(kind.id)]: mode, deal, moves, at, counted, level, solvable, again, vegas } = data
   if (!isCount(deal) || !isMode(kind, mode) || !Array.isArray(moves) || !isCount(at) || at > moves.length) return null
   let all = begin(kind.deal(deal, mode))
   let now = all
@@ -89,6 +92,7 @@ function replay(kind: Kind, data: unknown): SavedGame | null {
   return {
     deal, mode, session: { ...now, played: all.played }, counted: counted === true,
     ...(isLevel(level) && { level }), solvable: solvable === true, again: again === true,
+    vegas: kind.id === 'klondike' && vegas === true,
   }
 }
 
@@ -174,6 +178,7 @@ export class Saves {
       mode: isMode(kind, mode) ? mode : kind.modes[0]!,
       level: isLevel(own.level) ? own.level : 'easy',
       solvable: kind.risky && own.solvable === true,
+      vegas: id === 'klondike' && own.vegas === true,
       taught: own.taught === true,
       language: isLanguage(language) ? language : null,
       music: music !== false,
@@ -184,8 +189,8 @@ export class Saves {
   }
 
   /** Also remembers that this game was the last one. What is set for the others stays. */
-  keepSettings(id: GameId, { mode, level, solvable, taught, ...shared }: Settings) {
-    const own = { [modeName(id)]: mode, level, solvable, taught }
+  keepSettings(id: GameId, { mode, level, solvable, vegas, taught, ...shared }: Settings) {
+    const own = { [modeName(id)]: mode, level, solvable, taught, ...(vegas && { vegas }) }
     this.write(SETTINGS, JSON.stringify({ ...this.savedSettings(), ...shared, game: id, ...(id === 'klondike' ? own : { [id]: own }) }))
   }
 }
