@@ -163,12 +163,17 @@ export function* searchWin(table: Table, { draw }: KlondikeOptions, limit: numbe
     }
     for (let house = 0; house < 4; house++) {
       const value = home[house]!
-      if (value < 2 || value === 13) continue
+      if (value < 2) continue
       const card = house * 13 + value - 1
       home[house]!--
       const pointless = isFree(card)
       home[house]!++
       if (pointless) continue
+      // An Architect comes back to an empty column, so that a Navigator can wait on him.
+      if (value === 13) {
+        if (empty >= 0) out.push({ kind: 'home-column', from: house, to: empty, count: 1, weight: 5 })
+        continue
+      }
       for (let to = 0; to < 7; to++)
         if (columns[to]!.length && fits(card, columns[to]!)) out.push({ kind: 'home-column', from: house, to, count: 1, weight: 5 })
     }
