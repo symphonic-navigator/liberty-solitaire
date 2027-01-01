@@ -5,6 +5,7 @@ import { isGame, kindOf } from './games'
 import type { GameId, Kind } from './games/kind'
 import { isLanguage, type Language } from './languages'
 import type { GameRecord, Win } from './record'
+import type { VegasGame } from './vegas'
 
 /** Both may throw: a browser can refuse to keep anything. */
 export interface Storage {
@@ -50,6 +51,7 @@ export type Settings = OwnSettings & SharedSettings
 // Klondike was there first, so its names have no game in them.
 const keyOf = (id: GameId, what: 'game' | 'record') => `liberty-solitaire/${id === 'klondike' ? '' : `${id}/`}${what}`
 const SETTINGS = 'liberty-solitaire/settings'
+const VEGAS = 'liberty-solitaire/vegas'
 /** What the mode is called in what is saved. */
 const modeName = (id: GameId) => (id === 'klondike' ? 'draw' : 'mode')
 
@@ -65,6 +67,12 @@ function readWin(kind: Kind, x: unknown): Win[] {
   const { [modeName(kind.id)]: mode, deal, at, level, solvable } = x
   if (!isCount(deal) || !isMode(kind, mode) || typeof at !== 'number') return []
   return [{ deal, mode, at, ...(isLevel(level) && { level }), ...(solvable === true && { solvable }) }]
+}
+function readVegas(x: unknown): VegasGame[] {
+  if (!isObject(x)) return []
+  const { deal, draw, home, at } = x
+  if (!isCount(deal) || !isMode(kindOf('klondike'), draw) || !isCount(home) || home > 52 || typeof at !== 'number') return []
+  return [{ deal, mode: draw, home, at }]
 }
 const writeWin = ({ id }: Kind, { mode, ...rest }: Win) => ({ ...rest, [modeName(id)]: mode })
 
@@ -154,6 +162,19 @@ export class Saves {
   changeRecord(id: GameId, known: GameRecord, change: (record: GameRecord) => GameRecord): GameRecord {
     const next = change(this.record(id) ?? known)
     this.write(keyOf(id, 'record'), JSON.stringify({ ...next, wins: next.wins.map((win) => writeWin(kindOf(id), win)) }))
+    return next
+  }
+
+  /** All games of Vegas that have ended. */
+  vegas(): VegasGame[] {
+    const data = parse(this.read(VEGAS))
+    return Array.isArray(data) ? data.flatMap(readVegas) : []
+  }
+
+  /** As it is now: another window may have added a game. */
+  changeVegas(change: (games: readonly VegasGame[]) => readonly VegasGame[]): readonly VegasGame[] {
+    const next = change(this.vegas())
+    this.write(VEGAS, JSON.stringify(next.map(({ mode, ...rest }) => ({ ...rest, draw: mode }))))
     return next
   }
 

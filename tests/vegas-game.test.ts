@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { klondikeDeals } from '../src/app/deals/klondike'
-import { cashNow, Game, gainOf, totalOf, type Storage } from '../src/app/game'
+import { balanceOf, cashNow, Game, gainOf, totalOf, type Storage } from '../src/app/game'
 import { klondikeKind } from '../src/app/games/klondike'
+import { vegasNumbers } from '../src/app/vegas'
 import type { Move } from '../src/engine/table'
 import { homeOf } from '../src/rules/klondike/vegas'
 import { playByHints } from './support/hasty'
@@ -109,6 +110,89 @@ describe('a game of Vegas', () => {
       }
     }
     expect(ends).toBeGreaterThan(20)
+  })
+})
+
+describe('the balance', () => {
+  const draw = (game: Game, times: number) => { for (let i = 0; i < times; i++) game.draw() }
+  it('has the running game in it, and each ended game once', () => {
+    const storage = memory()
+    const game = start(1, [5, 5, 6, 7], storage)
+    expect(balanceOf(game.state)).toBe(0)
+    byHints(game, 60)
+    const first = cashNow(game.state)
+    expect(first).not.toBe(-52)
+    expect(balanceOf(game.state)).toBe(first)
+    game.giveUp()
+    expect(balanceOf(game.state)).toBe(first)
+    expect(cashNow(game.state)).toBe(first)
+    game.newDeal()
+    expect(balanceOf(game.state)).toBe(first)
+    draw(game, 2)
+    expect(balanceOf(game.state)).toBe(first - 52)
+    // After a reload too.
+    const again = new Game({ storage, nextDeal: () => { throw new Error('there is a game') }, now: () => 1000 })
+    expect(balanceOf(again.state)).toBe(first - 52)
+  })
+  it('does not lose a game that is replaced without giving up', () => {
+    const game = start(1, [5, 5, 6])
+    draw(game, 1)
+    game.newDeal()
+    expect(balanceOf(game.state)).toBe(-52)
+  })
+  it('a deal looked at without a move costs nothing, and neither does one played again', () => {
+    const game = start(1, [5, 5, 6])
+    game.newDeal()
+    expect(balanceOf(game.state)).toBe(0)
+    draw(game, 1)
+    game.giveUp()
+    game.tryAgain()
+    draw(game, 3)
+    game.giveUp()
+    expect(balanceOf(game.state)).toBe(-52)
+  })
+  it('gets 208 dollars for all 52 cards, once', () => {
+    // This player wins some deals within the passes.
+    for (let deal = 1; deal < 200; deal++) {
+      const game = start(3, [1, deal])
+      byHints(game)
+      game.finish()
+      game.finish()
+      if (game.state.phase !== 'won') continue
+      expect(cashNow(game.state)).toBe(208)
+      expect(balanceOf(game.state)).toBe(208)
+      game.newDeal()
+      expect(balanceOf(game.state)).toBe(208)
+      return
+    }
+    throw new Error('no win')
+  })
+  it('stays while another game is on the table, and the points beside it stay as well', () => {
+    const game = start()
+    draw(game, 1)
+    game.switchTo('freecell')
+    expect(game.state.vegas).toBe(false)
+    expect(game.state.settings.vegas).toBe(false)
+    game.switchTo('klondike')
+    expect(game.state.vegas).toBe(true)
+    expect(balanceOf(game.state)).toBe(-52)
+  })
+  it('goes back to zero on demand', () => {
+    const game = start(1, [5, 5, 6])
+    draw(game, 1)
+    game.giveUp()
+    game.resetVegas()
+    expect(balanceOf(game.state)).toBe(0)
+  })
+  it('the numbers fit sums counted by hand', () => {
+    const games = [14, 0, 52, 10].map((home, at) => ({ deal: at, mode: 1, home, at }))
+    expect(vegasNumbers([])).toBeNull()
+    // 18 - 52 + 208 - 2
+    expect(vegasNumbers(games)).toEqual({ played: 4, balance: 172, best: 208, average: 19, allHome: 1 })
+  })
+  it('leaves out what is damaged', () => {
+    const storage = memory({ 'liberty-solitaire/vegas': JSON.stringify([{ deal: 1, draw: 1, home: 14, at: 1 }, { deal: 1, draw: 2, home: 14, at: 1 }, { deal: 2, draw: 1, home: 53, at: 1 }, null]) })
+    expect(balanceOf(start(1, [5, 5], storage).state)).toBe(18)
   })
 })
 

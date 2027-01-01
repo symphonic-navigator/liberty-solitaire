@@ -6,6 +6,7 @@ import { KINDS, kindOf } from './games'
 import type { GameId, Kind } from './games/kind'
 import { vegasKind } from './games/vegas'
 import { EMPTY_RECORD, pointsFor, scoreOf, type GameRecord, type Win } from './record'
+import { sumOf, type VegasGame } from './vegas'
 import { Saves, type Settings, type Storage } from './saves'
 
 export type { Storage } from './saves'
@@ -37,6 +38,8 @@ export interface GameState {
   readonly lesson: { readonly at: number; readonly done: boolean } | null
   /** Of this game. */
   readonly record: GameRecord
+  /** The games of Vegas that have ended. */
+  readonly vegasGames: readonly VegasGame[]
   /** What the other games have brought. */
   readonly otherScore: number
   readonly settings: Settings
@@ -82,6 +85,9 @@ export const kindNow = ({ game, mode, vegas, session }: Pick<GameState, 'game' |
   vegas ? vegasKind(turnsLeft(mode === 3 ? 3 : 1, session.played.slice(0, session.at).map((p) => p.move))) : kindOf(game)
 /** In dollars, what this game of Vegas has brought so far. Nothing before the first move, or if it was played before. */
 export const cashNow = ({ vegas, again, session }: GameState) => (vegas && !again && session.played.length ? cashOf(homeOf(session.table)) : 0)
+/** In dollars, all games of Vegas together with the one that is running. */
+export const balanceOf = (state: GameState) =>
+  sumOf(state.vegasGames) + (state.phase === 'playing' || state.phase === 'resolving' ? cashNow(state) : 0)
 
 /** The whole game without a screen: the table on the page only shows this state and calls these methods. */
 export class Game {
@@ -142,6 +148,7 @@ export class Game {
     return {
       game, ...next, mode, vegas, session, record, settings,
       otherScore: others.reduce((sum, other) => sum + scoreOf(other, this.saves.record(other.id)?.wins ?? []), 0),
+      vegasGames: this.saves.vegas(),
       solvable: saved?.solvable ?? (settings.solvable && !vegas),
       phase: 'playing',
       lost: false,
@@ -272,9 +279,22 @@ export class Game {
       }
       phase = 'won'
     }
+    const vegasGames = phase === 'won' ? this.cashOut(session) : this.state.vegasGames
     const lost = phase === 'playing' && this.state.lost
-    this.set({ session, phase, record, lost, blocked: false, hint: null, offer: phase === 'playing' ? kind.finish(session.table, mode) : null })
+    this.set({ session, phase, record, vegasGames, lost, blocked: false, hint: null, offer: phase === 'playing' ? kind.finish(session.table, mode) : null })
     this.lookForAWayOn()
+  }
+
+  /** A game of Vegas ends, and what it brought goes into the balance. */
+  private cashOut(session = this.state.session): readonly VegasGame[] {
+    const { vegas, again, deal, mode, vegasGames } = this.state
+    if (!vegas || again || !session.played.length) return vegasGames
+    return this.saves.changeVegas((games) => [...games, { deal, mode, home: homeOf(session.table), at: this.needs.now() }])
+  }
+
+  /** The balance starts anew. A game that is running goes on. */
+  resetVegas() {
+    this.set({ vegasGames: this.saves.changeVegas(() => []) })
   }
 
   private lookForAWayOn() {
@@ -376,11 +396,13 @@ export class Game {
 
   private begin(next: Pick<GameState, 'deal' | 'mode' | 'level' | 'solvable' | 'again' | 'vegas'>) {
     clearTimeout(this.timer)
+    const { phase } = this.state
+    const vegasGames = phase === 'playing' || phase === 'resolving' ? this.cashOut() : this.state.vegasGames
     this.counted = false
     this.way = null
     const session = begin(this.kind.deal(next.deal, next.mode))
     const offer = kindNow({ ...next, game: this.state.game, session }).finish(session.table, next.mode)
-    this.set({ ...next, session, offer, phase: 'playing', lost: false, blocked: false, lesson: null, truth: null, hint: null, dealt: this.state.dealt + 1 })
+    this.set({ ...next, session, vegasGames, offer, phase: 'playing', lost: false, blocked: false, lesson: null, truth: null, hint: null, dealt: this.state.dealt + 1 })
     this.lookForAWayOn()
   }
 
@@ -391,7 +413,7 @@ export class Game {
     clearTimeout(this.searching)
     const { deal, mode } = this.state
     const truth = this.kind.verdictOf(deal, mode)
-    this.set({ phase: 'over', offer: null, hint: null, truth: truth ?? 'looking' })
+    this.set({ phase: 'over', vegasGames: this.cashOut(), offer: null, hint: null, truth: truth ?? 'looking' })
     if (!truth) this.search(this.kind.searchWin(this.kind.deal(deal, mode), mode, MOST_FOR_TRUTH), 0, ({ answer }) => this.set({ truth: answer }))
   }
 
