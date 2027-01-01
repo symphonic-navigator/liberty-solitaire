@@ -40,7 +40,7 @@ times: the more often it gets stuck, the harder the deal. "Solvable deals only" 
 | send a card to its foundation | double click, double tap | Enter twice | A twice |
 | put a held card back | | Esc | B |
 | draw | click on the stock | Space | X |
-| hint: the best move by the cards you can see | button | H | Y |
+| hint: the best move by the cards you can see; when a game only looks stuck, the way on | button | H | Y |
 | undo / redo | buttons | Ctrl+Z / Ctrl+Shift+Z | LB / RB |
 | finish the game, when no decision is left | button | F | hold View |
 | menu | button | Esc | Menu |

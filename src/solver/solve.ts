@@ -6,7 +6,7 @@ import { comingUp, fits, houseOf, isRed, positionOf, valueOf } from './position'
 export type Solution = { readonly answer: 'yes'; readonly moves: Move[] } | { readonly answer: 'no' | 'unknown' }
 
 type Kind = 'column-home' | 'row-home' | 'column-column' | 'row-column' | 'home-column'
-interface Step {
+export interface Step {
   readonly kind: Kind
   /** A column, a house, or for the row how many cards lie on the waste when its top card is played. */
   readonly from: number
@@ -247,7 +247,7 @@ export function* searchWin(table: Table, { draw }: KlondikeOptions, limit: numbe
 }
 
 /** The steps as moves of the game, with all the draws between them. The rules check every one of them. */
-function asMoves(start: Table, options: KlondikeOptions, row: readonly number[], path: readonly Step[]): Move[] {
+export function asMoves(start: Table, options: KlondikeOptions, row: readonly number[], path: readonly Omit<Step, 'weight'>[]): Move[] {
   const out: Move[] = []
   let table = start
   const play = (move: Move) => {

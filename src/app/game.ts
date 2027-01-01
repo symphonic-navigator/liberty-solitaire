@@ -3,7 +3,7 @@ import type { Move } from '../engine/table'
 import { resolve } from '../rules/klondike/resolve'
 import { klondike, type Draw } from '../rules/klondike/rules'
 import { easeOf, suggest } from '../solver/player'
-import { searchWayOn } from '../solver/reveal'
+import { searchWay, searchWayOn } from '../solver/reveal'
 import { searchWin } from '../solver/solve'
 import { levelOf, verdictOf, type Choice, type Dealt, type Level } from './deals'
 import { EMPTY_RECORD, pointsFor, type GameRecord, type Win } from './record'
@@ -52,9 +52,12 @@ const REST = 250
 const PORTION = 5
 /** Far beyond what nearly every position needs. Beyond it the game stays silent. */
 const MOST_POSITIONS = 200_000
+/** For the way that a hint shows when nothing else helps. At most a few seconds, mostly far less. */
+const MOST_FOR_WAY = 60_000
 /** For a deal that isn't in the list. About two seconds of thinking. */
 const MOST_FOR_TRUTH = 300_000
 
+const isSame = (a: Move, b: Move) => a.from === b.from && a.to === b.to && a.count === b.count
 const isDraw = (move: Move) => move.from === 'stock' || move.to === 'stock'
 
 /** What a win of this game brings. */
@@ -69,6 +72,12 @@ export class Game {
   private counted = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private searching: ReturnType<typeof setTimeout> | undefined
+
+  /**
+   * The way the hints are leading along: without it, the next hint would undo the detour that the last one began.
+   * Empty: the player drew past it, so it has to be found anew. Null: no way is being followed.
+   */
+  private way: Move[] | null = null
 
   /** Behind closed doors it starts asleep: another window may be playing. */
   constructor(private readonly needs: Needs, private awake = true) {
@@ -98,6 +107,7 @@ export class Game {
     const record = this.saves.record() ?? EMPTY_RECORD
     const saved = this.saves.game()
     this.counted = saved?.counted ?? false
+    this.way = null
     const next = saved
       ? { deal: saved.deal, level: saved.level ?? levelOf(saved.deal, saved.draw), again: saved.again }
       : this.needs.nextDeal(settings, new Set(record.seen))
@@ -192,7 +202,7 @@ export class Game {
       if (this.state.lost) this.set({ lost: false })
       return
     }
-    this.search(searchWayOn(this.state.session.table, this.options, MOST_POSITIONS), REST, (answer) => {
+    this.search(searchWayOn(this.state.session.table, this.options, MOST_POSITIONS), REST, ({ answer }) => {
       if (this.state.lost !== (answer === 'no')) this.set({ lost: answer === 'no' })
     })
   }
@@ -217,6 +227,8 @@ export class Game {
   move(move: Move): boolean {
     const steps = this.steps(move)
     if (!steps) return false
+    if (this.way?.length && isSame(move, this.way[0]!)) this.way = this.way.length > 1 ? this.way.slice(1) : null
+    else this.way = this.way && isDraw(move) ? [] : null
     this.follow(play(this.state.session, move, steps))
     return true
   }
@@ -232,11 +244,13 @@ export class Game {
   }
 
   undo() {
+    this.way = null
     clearTimeout(this.timer)
     if ((this.state.phase === 'playing' || this.state.phase === 'resolving') && canUndo(this.state.session)) this.follow(undo(this.state.session))
   }
 
   redo() {
+    this.way = null
     if (this.state.phase === 'playing' && canRedo(this.state.session)) this.follow(redo(this.state.session))
   }
 
@@ -276,6 +290,7 @@ export class Game {
   private begin(game: Pick<GameState, 'deal' | 'draw' | 'level' | 'solvable' | 'again'>) {
     clearTimeout(this.timer)
     this.counted = false
+    this.way = null
     const session = begin(klondike.deal(game.deal, game))
     const offer = resolve(session.table, game)
     this.set({ ...game, session, offer, phase: 'playing', lost: false, truth: null, hint: null, dealt: this.state.dealt + 1 })
@@ -295,10 +310,21 @@ export class Game {
     if (!truth) this.search(searchWin(table, { draw }, MOST_FOR_TRUTH), 0, ({ answer }) => this.set({ truth: answer }))
   }
 
-  /** Shows the best move by the face-up cards alone. */
+  /**
+   * Shows the best move by the face-up cards alone. When nothing looks useful and every card of the stock has come up, it
+   * looks for a way to turn over another card, which may begin with a card back from a foundation. That uses no hidden card.
+   */
   hint() {
-    const { session, phase } = this.state
-    if (phase === 'playing') this.set({ hint: suggest(session.table) ?? this.drawOn() ?? 'none' })
+    const { session, phase, lost } = this.state
+    if (phase !== 'playing') return
+    const hint = this.way ? this.way[0] : suggest(session.table) ?? this.drawOn()
+    if (hint || lost) return this.set({ hint: hint ?? 'none' })
+    this.search(searchWay(session.table, this.options, MOST_FOR_WAY), 0, (way) => {
+      this.way = way?.length ? way : null
+      this.set({ hint: this.way?.[0] ?? 'none' })
+      // The search for a way on may have been cut short by this one.
+      this.lookForAWayOn()
+    })
   }
 
   /** To draw makes sense until every card that can come up has come up, since the last move that wasn't a draw. */

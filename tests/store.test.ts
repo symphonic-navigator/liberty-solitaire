@@ -328,11 +328,42 @@ describe('hints', () => {
     for (const move of playHastily(LOST_DEAL)) game.move(move)
     const next = () => {
       game.hint()
+      vi.runAllTimers()
       return game.state.hint
     }
     let hint = next()
     for (let i = 0; i < 200 && hint !== 'none'; i++, hint = next()) expect(game.move(hint!)).toBe(true)
     expect(hint).toBe('none')
+  })
+  // Only Architects' columns seem to move here. A card back from its foundation is the way on, and the game can still be won.
+  it.each([31, 76, 240, 1466])('lead over a card taken back from its foundation (deal %i)', (deal) => {
+    const game = start(memory(), [deal])
+    for (const move of playByHints(deal, 1).moves) game.move(move)
+    vi.runAllTimers()
+    expect(game.state.lost).toBe(false)
+    const hidden = () => Object.entries(game.state.session.table).flatMap(([pile, cards]) => (pile.startsWith('column') ? cards : [])).filter((c) => !c.faceUp).length
+    const before = hidden()
+    const taken: string[] = []
+    for (let i = 0; i < 200 && hidden() === before; i++) {
+      game.hint()
+      vi.runAllTimers()
+      const { hint } = game.state
+      expect(hint).not.toBe('none')
+      taken.push((hint as Move).from)
+      expect(game.move(hint as Move)).toBe(true)
+    }
+    expect(hidden()).toBe(before - 1)
+    expect(taken.some((pile) => ['sun', 'comet', 'moon', 'star'].includes(pile))).toBe(true)
+  })
+  it('find the way again after a card drawn too many', () => {
+    const game = start(memory(), [31])
+    for (const move of playByHints(31, 1).moves) game.move(move)
+    const next = () => { game.hint(); vi.runAllTimers(); return game.state.hint as Move }
+    while (!['sun', 'comet', 'moon', 'star'].includes(next().from)) game.move(game.state.hint as Move)
+    const back = game.state.hint as Move
+    game.move(back)
+    game.draw()
+    expect(next()).not.toMatchObject({ from: back.to, to: back.from })
   })
 })
 
