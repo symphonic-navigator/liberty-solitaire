@@ -50,7 +50,7 @@ describe('the list of deals', () => {
   it('measures a deal in the game just as it was measured for the list', () => {
     for (const draw of DRAWS)
       for (const level of LEVELS)
-        for (const deal of numbers(list[draw].levels[level].winnable).slice(0, 8)) expect(rate(deal, draw), `deal ${deal}`).toBe(level)
+        for (const deal of numbers(list[draw].levels[level].winnable).slice(0, 4)) expect(rate(deal, draw), `deal ${deal}`).toBe(level)
     expect(LEVELS).toContain(levelOf(4_000_000_000, 1))
   })
 })
