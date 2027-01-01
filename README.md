@@ -3,6 +3,8 @@
 A solitaire game that doesn't ask you to pay for it. No ads, no account, no subscription, no telemetry: a piece of art, and
 nothing but solitaire.
 
+**[Play it in your browser](https://symphonic-navigator.github.io/liberty-solitaire/)**
+
 Instead of ordinary playing cards there are four houses in Art Deco style: **Sun** and **Comet** in red, **Moon** and **Star**
 in black. On each card a skyscraper grows with its value, and Pilot, Navigator and Architect take the place of jack, queen and
 king. Win, and the four towers lift off.
@@ -48,6 +50,9 @@ pnpm e2e          # plays the built game in a browser
 | `src/app` | table, motion, score, languages |
 
 Another language is one more file in `src/app/languages`.
+
+Every push to `master` runs the checks, and when they pass, [the same workflow](.github/workflows/ci.yml) puts that build on
+GitHub Pages. It needs *Settings → Pages → Source: GitHub Actions*, once per repository.
 
 ## License
 
