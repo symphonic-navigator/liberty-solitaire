@@ -3,6 +3,7 @@ import { Game, type Storage } from '../src/app/game'
 import { pointsFor, scoreOf } from '../src/app/record'
 import type { Move } from '../src/engine/table'
 import { klondike } from '../src/rules/klondike/rules'
+import { LOST_DEAL, playHastily } from './support/hasty'
 import won from './support/won-game.json'
 
 const memory = (data: Record<string, string> = {}): Storage & { data: Record<string, string> } => ({
@@ -124,7 +125,7 @@ describe('saving', () => {
     win(game)
     const again = start(storage)
     expect(again.state.record).toEqual(game.state.record)
-    expect(again.state.settings).toEqual({ draw: 3, language: 'it' })
+    expect(again.state.settings).toEqual({ draw: 3, language: 'it', music: true, volume: 0.6 })
   })
   it('deals anew after a won game, without paying twice', () => {
     const storage = memory()
@@ -160,5 +161,38 @@ describe('saving', () => {
     two.newDeal()
     two.draw()
     expect(scoreOf(two.state.record.wins)).toBe(1000)
+  })
+})
+
+describe('lost games', () => {
+  const lostGame = () => {
+    const game = start(memory(), [LOST_DEAL, 99])
+    for (const move of playHastily(LOST_DEAL)) game.move(move)
+    vi.runAllTimers()
+    return game
+  }
+  it('are recognised a moment after the move', () => {
+    const game = start()
+    expect(game.state.lost).toBe(false)
+    expect(lostGame().state.lost).toBe(true)
+  })
+  it('stay open: play on, undo, or begin anew', () => {
+    const game = lostGame()
+    expect(game.state.phase).toBe('playing')
+    expect(game.draw()).toBe(true)
+    expect(game.state.lost).toBe(true)
+    while (game.state.session.at > 0) game.undo()
+    vi.runAllTimers()
+    expect(game.state.lost).toBe(false)
+    game.newDeal()
+    expect(game.state.lost).toBe(false)
+  })
+  it('a winnable game is never called lost on its way', () => {
+    const game = start()
+    for (const move of won.moves as Move[]) {
+      game.move(move)
+      vi.runAllTimers()
+      expect(game.state.lost).toBe(false)
+    }
   })
 })

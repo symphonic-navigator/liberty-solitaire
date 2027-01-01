@@ -10,8 +10,9 @@ king. Win, and the four towers lift off.
 ## State
 
 First playable version: Klondike with draw 1 or draw 3, unlimited undo, auto-resolve, a score across all games, and five
-languages (German, English, French, Spanish, Italian). Still to come: music, a solver with honest odds and difficulty levels,
-controller support, desktop builds. See the [spec](docs/specs/2027-01-01-first-playable-klondike.md).
+languages (German, English, French, Spanish, Italian). Three songs, lift doors, and a detector that says so when a game can't
+be won any more. Still to come: a full solver with honest odds and difficulty levels, controller support, desktop builds. See
+the [specs](docs/specs).
 
 ## Controls
 
@@ -23,6 +24,7 @@ controller support, desktop builds. See the [spec](docs/specs/2027-01-01-first-p
 | Ctrl+Z / Ctrl+Shift+Z | undo / redo |
 | F | finishes the game, when no decision is left |
 | N | new game |
+| M | music off and on |
 | Esc | puts a held card back |
 
 ## Development
@@ -41,6 +43,7 @@ pnpm e2e          # plays the built game in a browser
 |---|---|
 | `src/engine` | piles, moves, undo, seeded shuffle; knows no particular game |
 | `src/rules/klondike` | the rules of Klondike and auto-resolve |
+| `src/solver` | finds out whether a game is lost |
 | `src/art/art-deco` | the cards, drawn by code |
 | `src/app` | table, motion, score, languages |
 
@@ -48,5 +51,6 @@ Another language is one more file in `src/app/languages`.
 
 ## License
 
-[MPL 2.0](LICENSE). The fonts Limelight and Josefin Sans are under the SIL Open Font License; the texts are in
+[MPL 2.0](LICENSE) for everything **except the music**: the songs in [src/app/music](src/app/music) are not for reuse, see the
+[notice](src/app/music/NOTICE.md). The fonts Limelight and Josefin Sans are under the SIL Open Font License; the texts are in
 [public/licenses](public/licenses) and ship with the game.

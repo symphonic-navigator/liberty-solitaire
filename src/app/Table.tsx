@@ -25,7 +25,8 @@ interface Shown extends Place {
 
 const isFoundation = (pile: string) => (HOUSES as readonly string[]).includes(pile)
 
-export function Table({ game, state, t }: { game: Game; state: GameState; t: Texts }) {
+/** `delay`: how long a new deal waits, in milliseconds, until the doors show the table. */
+export function Table({ game, state, t, delay }: { game: Game; state: GameState; t: Texts; delay: number }) {
   const { table } = state.session
   const box = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<number, HTMLElement>())
@@ -66,8 +67,8 @@ export function Table({ game, state, t }: { game: Game; state: GameState; t: Tex
         if (order) {
           const i = order.indexOf(card.id)
           if (i < 0) continue
-          travel(element, { ...layout.piles.stock!, z: 0 }, { ...place, z: i }, dealDelay(i), DEAL_TRAVEL)
-          if (card.faceUp) turn(element, true, dealDelay(i) + DEAL_TRAVEL / 2)
+          travel(element, { ...layout.piles.stock!, z: 0 }, { ...place, z: i }, delay + dealDelay(i), DEAL_TRAVEL)
+          if (card.faceUp) turn(element, true, delay + dealDelay(i) + DEAL_TRAVEL / 2)
         } else if (before && !resized) {
           travel(element, before, place)
           if (before.faceUp !== card.faceUp) turn(element, card.faceUp)
@@ -156,7 +157,7 @@ export function Table({ game, state, t }: { game: Game; state: GameState; t: Tex
   return (
     <div
       ref={box}
-      className="relative min-h-0 flex-1 touch-none"
+      className={`relative min-h-0 flex-1 touch-none ${state.lost ? 'lost' : ''}`}
       onPointerDown={press}
       onPointerMove={drag}
       onPointerUp={release(true)}

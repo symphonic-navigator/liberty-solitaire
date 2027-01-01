@@ -2,7 +2,9 @@ import { useEffect, useState, useSyncExternalStore, type MouseEvent } from 'reac
 import { canRedo, canUndo } from '../engine/session'
 import type { Draw } from '../rules/klondike/rules'
 import { Dialog } from './Dialog'
+import { Doors, type DoorState } from './Doors'
 import type { Game } from './game'
+import type { Jukebox } from './jukebox'
 import { LANGUAGE_NAMES, LANGUAGES, pickLanguage, say, texts } from './languages'
 import { pointsFor, scoreOf } from './record'
 import { Score } from './Score'
@@ -12,10 +14,12 @@ import { Win } from './Win'
 /** So that the space bar still draws after a click on a button. */
 const keepFocus = (e: MouseEvent) => e.preventDefault()
 
-export function App({ game }: { game: Game }) {
+export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
   const state = useSyncExternalStore(game.subscribe, game.getState)
   const [open, setOpen] = useState<'menu' | 'leave' | null>(null)
   const [warned, setWarned] = useState(false)
+  const [doors, setDoors] = useState<DoorState>('closed')
+  const [quiet, setQuiet] = useState(false) // the message about a lost game was put away
   const { session, phase, settings, record, deal, draw } = state
   const language = settings.language ?? pickLanguage(navigator.languages)
   const t = texts[language]
@@ -23,14 +27,29 @@ export function App({ game }: { game: Game }) {
   const close = () => setOpen(null)
 
   const newGame = () => {
-    if (phase !== 'won' && session.at > 0) setOpen('leave')
+    if (phase === 'won') setDoors('closing')
+    else if (session.at > 0 && !state.lost) setOpen('leave')
     else game.newDeal()
   }
+  const arrive = () => {
+    if (doors === 'opening') return setDoors('open')
+    jukebox.land()
+    game.newDeal()
+    setDoors('opening')
+  }
+  const enter = () => {
+    jukebox.start()
+    setDoors('opening')
+  }
+  const toggleMusic = () => game.change({ music: !settings.music })
+
+  useEffect(() => jukebox.set(settings.music, settings.volume), [settings.music, settings.volume])
+  useEffect(() => { if (!state.lost) setQuiet(false) }, [state.lost])
 
   useEffect(() => void (document.documentElement.lang = language), [language])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (open || e.altKey) return
+      if (open || e.altKey || doors === 'closed' || doors === 'closing') return
       const key = e.key.toLowerCase()
       const command = e.ctrlKey || e.metaKey
       let act: (() => void) | undefined
@@ -40,6 +59,7 @@ export function App({ game }: { game: Game }) {
       else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) act = () => void game.draw()
       else if (key === 'f') act = () => game.finish()
       else if (key === 'n') act = newGame
+      else if (key === 'm') act = toggleMusic
       if (!act) return
       e.preventDefault()
       act()
@@ -54,12 +74,20 @@ export function App({ game }: { game: Game }) {
         <h1 className="mr-auto truncate pt-1 font-title text-xl text-gold sm:text-2xl">Liberty Solitaire</h1>
         <p className="hidden pt-1 md:block">{t.thisDeal}: <b className="font-title font-normal text-gold">{number(pointsFor(draw))}</b></p>
         <Score value={scoreOf(record.wins)} label={t.score} language={language} testId="score" />
+        <button className="button px-3!" aria-label={t.music} aria-pressed={settings.music} title={`${t.music} (M)`} onClick={toggleMusic} onMouseDown={keepFocus}>
+          <svg viewBox="0 0 24 24" className="-mt-1 size-6" aria-hidden="true">
+            <path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" strokeWidth="2.5" />
+            <circle cx="6" cy="18" r="3.4" fill="currentColor" /><circle cx="17" cy="16" r="3.4" fill="currentColor" />
+            {!settings.music && <path d="M2 2l20 20" stroke="var(--color-gold)" strokeWidth="3" />}
+          </svg>
+        </button>
         <button className="button px-3!" aria-label={t.menu} onClick={() => setOpen('menu')}>
           <svg viewBox="0 0 24 24" className="-mt-1 size-6" aria-hidden="true"><path d="M2 5h20M5 12h14M8 19h8" stroke="currentColor" strokeWidth="2.5" /></svg>
         </button>
       </header>
 
-      <Table game={game} state={state} t={t} />
+      {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
+      {doors === 'closed' ? <div className="flex-1" /> : <Table game={game} state={state} t={t} delay={doors === 'opening' ? 1000 : 0} />}
 
       <footer className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4" onMouseDown={keepFocus}>
         <div className="flex gap-2">
@@ -79,7 +107,20 @@ export function App({ game }: { game: Game }) {
         </div>
       )}
 
-      {phase === 'won' && <Win game={game} state={state} t={t} language={language} />}
+      {state.lost && !quiet && doors === 'open' && (
+        // Between Undo and New game, which are the two ways on. Above them where there is no room.
+        <div className="framed fixed inset-x-3 bottom-20 z-2400 mx-auto flex max-w-2xl items-center gap-4 py-3 pr-4 pl-6 lg:bottom-2" role="alert">
+          <div className="flex-1">
+            <h2 className="font-title text-xl text-gold">{t.lostTitle}</h2>
+            <p className="text-base/tight">{t.lostText}</p>
+          </div>
+          <button className="button px-4! text-xl" aria-label={t.close} onClick={() => setQuiet(true)}>×</button>
+        </div>
+      )}
+
+      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} onNext={newGame} />}
+
+      <Doors state={doors} t={t} onEnter={enter} onArrive={arrive} />
 
       {open === 'leave' && (
         <Dialog title={t.leaveTitle} onClose={close}>
@@ -112,6 +153,12 @@ export function App({ game }: { game: Game }) {
             <option value="">{t.system}</option>
             {LANGUAGES.map((l) => <option key={l} value={l}>{LANGUAGE_NAMES[l]}</option>)}
           </select>
+          <label className="mb-1 block font-semibold" htmlFor="volume">{t.music}: {t.volume}</label>
+          <input
+            id="volume" type="range" min="0" max="100" className="mb-6 h-11 w-full accent-gold"
+            value={settings.music ? Math.round(settings.volume * 100) : 0}
+            onChange={(e) => game.change({ music: e.target.value !== '0', ...(e.target.value !== '0' && { volume: Number(e.target.value) / 100 }) })}
+          />
           <h3 className="mb-1 font-semibold">{t.statistics}</h3>
           <p>{t.played}: {number(record.played)} · {t.won}: {number(record.won)}</p>
           <p className="mb-6">{say(t.dealNumber, { deal: String(deal) })}</p>

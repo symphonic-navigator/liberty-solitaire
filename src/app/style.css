@@ -73,6 +73,9 @@
   .card-shadow { position: absolute; inset: 0; background: rgb(10 2 6 / 0.45); opacity: 0; border-radius: 5%/3.4%; }
   .card.held .card-shadow { opacity: 1; transform: translate(9%, 7%); transition: transform 120ms, opacity 120ms; }
   .card.held .card-side { transform: translateY(-2%); }
+  /* A lost game: the lights go out in the towers, and an undo lights them again. */
+  .card .glow { transition: opacity 900ms steps(5); }
+  .lost .card .glow { opacity: 0.1; }
   .card.can-take { cursor: grab; }
   .card.held { cursor: grabbing; }
 }

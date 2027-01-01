@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 import { HOUSES } from '../rules/klondike/rules'
-import type { Game, GameState } from './game'
+import type { GameState } from './game'
+import type { Jukebox } from './jukebox'
 import { say, type Texts } from './languages'
-import { drawLaunch, LAUNCH_LENGTH } from './launch'
+import { drawLaunch, FIRST_IGNITION, LAUNCH_LENGTH } from './launch'
 import { calm } from './motion'
 import { pointsFor, scoreOf } from './record'
 import { Score } from './Score'
 
-interface Props { game: Game; state: GameState; t: Texts; language: string }
+interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; onNext: () => void }
 
 /** The last card flies home before the posters grow. */
 const LANDING = 0.35
 
-export function Win({ game, state, t, language }: Props) {
+export function Win({ state, t, language, jukebox, onNext }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const time = useRef(-LANDING)
   const [done, setDone] = useState(calm)
   const [counted, setCounted] = useState(false)
   const { wins } = state.record
+
+  useEffect(() => jukebox.launch(done ? 0 : LANDING + FIRST_IGNITION), [])
 
   // The score rolls up where it can be seen: here, not behind the launch.
   useEffect(() => {
@@ -37,6 +40,12 @@ export function Win({ game, state, t, language }: Props) {
       // A hidden window does not skip the show.
       time.current += Math.min(0.05, Math.max(0, now - last) / 1000)
       last = now
+      // The picture follows the music, gently, so that the towers ignite on the beat.
+      const since = jukebox.sinceLiftOff()
+      if (since !== null && !done) {
+        const off = FIRST_IGNITION + since - time.current
+        if (Math.abs(off) < 1) time.current += off * 0.1
+      }
       const { clientWidth: w, clientHeight: h } = canvas.current!
       const density = Math.min(2, devicePixelRatio)
       if (canvas.current!.width !== Math.round(w * density) || canvas.current!.height !== Math.round(h * density)) {
@@ -85,7 +94,7 @@ export function Win({ game, state, t, language }: Props) {
           <div className="mb-5 flex justify-center">
             <Score value={scoreOf(counted ? wins : wins.slice(0, -1))} label={t.score} language={language} />
           </div>
-          <button className="button chosen" autoFocus onClick={() => game.newDeal()}>{t.newGame}</button>
+          <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}</button>
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@ import { begin, canRedo, canUndo, play, redo, undo, type Session } from '../engi
 import type { Move } from '../engine/table'
 import { resolve } from '../rules/klondike/resolve'
 import { klondike, type Draw } from '../rules/klondike/rules'
+import { searchReveal } from '../solver/reveal'
 import { EMPTY_RECORD, type GameRecord } from './record'
 import { Saves, type Settings, type Storage } from './saves'
 
@@ -14,6 +15,8 @@ export interface GameState {
   readonly phase: 'playing' | 'resolving' | 'won'
   /** The rest of the game, when no decision is left in it. */
   readonly offer: readonly Move[] | null
+  /** No sequence of moves can turn over another card. */
+  readonly lost: boolean
   readonly record: GameRecord
   readonly settings: Settings
   readonly cannotSave: boolean
@@ -32,6 +35,12 @@ const FIRST_BEAT = 220
 const FASTER = 0.94
 const LAST_BEAT = 45
 
+/** The search for a way on starts once the player rests, and takes a few milliseconds of each frame. */
+const REST = 250
+const PORTION = 5
+/** Far beyond what nearly every position needs. Beyond it the game stays silent. */
+const MOST_POSITIONS = 200_000
+
 /** The whole game without a screen: the table on the page only shows this state and calls these methods. */
 export class Game {
   state: GameState
@@ -39,6 +48,7 @@ export class Game {
   private readonly listeners = new Set<() => void>()
   private counted: boolean
   private timer: ReturnType<typeof setTimeout> | undefined
+  private searching: ReturnType<typeof setTimeout> | undefined
 
   constructor(private readonly needs: Needs) {
     this.saves = new Saves(needs.storage)
@@ -52,12 +62,14 @@ export class Game {
     this.state = {
       deal, draw, session, record, settings,
       phase: 'playing',
+      lost: false,
       offer: resolve(session.table, { draw }),
       dealt: saved ? 0 : 1,
       cannotSave: false,
     }
     this.keep()
     this.state = { ...this.state, cannotSave: this.saves.refused }
+    this.lookForAWayOn()
   }
 
   subscribe = (listener: () => void) => {
@@ -95,7 +107,26 @@ export class Game {
       record = this.saves.changeRecord(record, (r) => ({ ...r, won: r.won + 1, wins: [...r.wins, win] }))
       phase = 'won'
     }
-    this.set({ session, phase, record, offer: phase === 'playing' ? resolve(session.table, this.options) : null })
+    const lost = phase === 'playing' && this.state.lost
+    this.set({ session, phase, record, lost, offer: phase === 'playing' ? resolve(session.table, this.options) : null })
+    this.lookForAWayOn()
+  }
+
+  private lookForAWayOn() {
+    clearTimeout(this.searching)
+    if (this.state.phase !== 'playing' || this.state.offer) {
+      if (this.state.lost) this.set({ lost: false })
+      return
+    }
+    const search = searchReveal(this.state.session.table, this.options, MOST_POSITIONS)
+    const portion = () => {
+      const end = performance.now() + PORTION
+      let step = search.next()
+      while (!step.done && performance.now() < end) step = search.next()
+      if (!step.done) this.searching = setTimeout(portion)
+      else if (this.state.lost !== (step.value === 'no')) this.set({ lost: step.value === 'no' })
+    }
+    this.searching = setTimeout(portion, REST)
   }
 
   steps(move: Move) {
@@ -156,7 +187,8 @@ export class Game {
     const { settings, dealt } = this.state
     const deal = this.needs.nextDeal()
     const session = begin(klondike.deal(deal, settings))
-    this.set({ deal, draw: settings.draw, session, phase: 'playing', offer: resolve(session.table, settings), dealt: dealt + 1 })
+    this.set({ deal, draw: settings.draw, session, phase: 'playing', lost: false, offer: resolve(session.table, settings), dealt: dealt + 1 })
+    this.lookForAWayOn()
   }
 
   change(settings: Partial<Settings>) {

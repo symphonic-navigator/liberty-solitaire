@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { Game } from './game'
+import { Jukebox } from './jukebox'
 import './style.css'
 
 const MOST_DEALS = 2 ** 32 - 1
@@ -11,4 +12,4 @@ const game = new Game({
   now: () => Date.now(),
 })
 
-createRoot(document.getElementById('root')!).render(<App game={game} />)
+createRoot(document.getElementById('root')!).render(<App game={game} jukebox={new Jukebox()} />)

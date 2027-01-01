@@ -23,6 +23,9 @@ export interface Settings {
   readonly draw: Draw
   /** Null follows the system. */
   readonly language: Language | null
+  readonly music: boolean
+  /** From 0 to 1. */
+  readonly volume: number
 }
 
 const KEY = { game: 'liberty-solitaire/game', record: 'liberty-solitaire/record', settings: 'liberty-solitaire/settings' }
@@ -112,7 +115,13 @@ export class Saves {
   settings(): Settings {
     const data = parse(this.read(KEY.settings))
     const from = isObject(data) ? data : {}
-    return { draw: isDraw(from.draw) ? from.draw : 1, language: isLanguage(from.language) ? from.language : null }
+    const { draw, language, music, volume } = from
+    return {
+      draw: isDraw(draw) ? draw : 1,
+      language: isLanguage(language) ? language : null,
+      music: music !== false,
+      volume: typeof volume === 'number' && volume >= 0 && volume <= 1 ? volume : 0.6,
+    }
   }
 
   keepSettings(settings: Settings) {
