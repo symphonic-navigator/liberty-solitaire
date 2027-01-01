@@ -11,7 +11,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     <dialog
       ref={ref}
       aria-label={title}
-      className="framed m-auto max-h-[92dvh] w-[min(92vw,26rem)] overflow-y-auto p-8"
+      className="framed m-auto max-h-[92dvh] w-[min(92vw,26rem)] overflow-y-auto p-8 phone:p-6 sideways:w-[min(80vw,34rem)]"
       onCancel={(e) => { e.preventDefault(); onClose() }}
       onClick={(e) => e.target === ref.current && onClose()}
     >
