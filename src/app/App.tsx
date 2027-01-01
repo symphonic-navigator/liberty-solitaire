@@ -68,9 +68,12 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
     return () => removeEventListener('keydown', onKey)
   })
 
+  // Nobody reaches through closed doors, not with Tab either.
+  const shut = doors === 'closed' || doors === 'closing'
+
   return (
     <div className="rays flex h-dvh flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-4 border-b border-gold/40 bg-night/60 px-4">
+      <header inert={shut} className="flex h-14 shrink-0 items-center gap-4 border-b border-gold/40 bg-night/60 px-4">
         <h1 className="mr-auto truncate pt-1 font-title text-xl text-gold sm:text-2xl">Liberty Solitaire</h1>
         <p className="hidden pt-1 md:block">{t.thisDeal}: <b className="font-title font-normal text-gold">{number(pointsFor(draw))}</b></p>
         <Score value={scoreOf(record.wins)} label={t.score} language={language} testId="score" />
@@ -89,7 +92,7 @@ export function App({ game, jukebox }: { game: Game; jukebox: Jukebox }) {
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
       {doors === 'closed' ? <div className="flex-1" /> : <Table game={game} state={state} t={t} delay={doors === 'opening' ? 1000 : 0} />}
 
-      <footer className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4" onMouseDown={keepFocus}>
+      <footer inert={shut} className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4" onMouseDown={keepFocus}>
         <div className="flex gap-2">
           <button className="button px-3! sm:px-4.5!" disabled={phase === 'won' || !canUndo(session)} onClick={() => game.undo()}>{t.undo}</button>
           <button className="button px-3! max-sm:hidden" disabled={phase !== 'playing' || !canRedo(session)} onClick={() => game.redo()}>{t.redo}</button>
