@@ -3,6 +3,7 @@ import { PALETTE, sign } from '../art/art-deco/cards'
 import type { Card, Move, Table as Cards } from '../engine/table'
 import { COLUMNS, HOUSES } from '../rules/klondike/rules'
 import { Back, Front } from './CardView'
+import type { CursorState } from './cursor'
 import type { Game, GameState } from './game'
 import { cardName, say, type Texts } from './languages'
 import { layOut, type Layout, type Place } from './layout'
@@ -26,7 +27,7 @@ interface Shown extends Place {
 const isFoundation = (pile: string) => (HOUSES as readonly string[]).includes(pile)
 
 /** `delay`: how long a new deal waits, in milliseconds, until the doors show the table. */
-export function Table({ game, state, t, delay }: { game: Game; state: GameState; t: Texts; delay: number }) {
+export function Table({ game, state, cursor, t, delay }: { game: Game; state: GameState; cursor: CursorState; t: Texts; delay: number }) {
   const { table } = state.session
   const box = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<number, HTMLElement>())
@@ -40,7 +41,11 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
   const hint = state.hint === 'none' ? null : state.hint
   const draws = hint && (hint.from === 'stock' || hint.to === 'stock')
   const hinted = hint && !draws ? table[hint.from]!.slice(-hint.count) : []
-  const aim = target ?? (draws ? 'stock' : hint?.to)
+  const spot = cursor.visible && state.phase === 'playing' ? cursor.at : null
+  const hand = spot && cursor.held
+  const aim = target ?? hand?.to ?? (draws ? 'stock' : hint?.to)
+  const under = spot?.count ? table[spot.pile]!.slice(-spot.count) : []
+  const places = hand ? hover(under, hand.to, table, layout, size.height) : layout.cards
 
   useLayoutEffect(() => {
     const measure = () => setSize({ width: box.current!.clientWidth, height: box.current!.clientHeight })
@@ -57,13 +62,13 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
     const resized = last.width !== size.width || last.height !== size.height
     const fresh = state.dealt !== last.dealt
     lastDeal.current = { dealt: state.dealt, ...size }
-    if (resized || fresh || [...layout.cards].some(([id, p]) => differs(shown.current.get(id), p))) settle(box.current!)
+    if (resized || fresh || [...places].some(([id, p]) => differs(shown.current.get(id), p))) settle(box.current!)
     const order = fresh ? dealOrder(state) : null
     for (const [pile, cards] of Object.entries(table)) {
       for (const card of cards) {
         if (held.current?.cards.some((c) => c.id === card.id)) continue
         const element = elements.current.get(card.id)!
-        const place = layout.cards.get(card.id)!
+        const place = places.get(card.id)!
         const before = shown.current.get(card.id)
         element.style.transform = at(place)
         element.style.zIndex = String(place.z)
@@ -76,7 +81,7 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
         } else if (before && !resized) {
           travel(element, before, place)
           if (before.faceUp !== card.faceUp) turn(element, card.faceUp)
-          if (isFoundation(pile) && differs(before, place)) lightUp(element)
+          if (isFoundation(pile) && places === layout.cards && differs(before, place)) lightUp(element)
         }
       }
     }
@@ -102,9 +107,13 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
   }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && letGo(false)
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !held.current) return
+      e.preventDefault() // This press has done its job and opens no menu.
+      letGo(false)
+    }
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
   })
   // A move by key or by auto-resolve takes the cards out of the hand.
   useLayoutEffect(() => letGo(false), [state.session])
@@ -153,6 +162,9 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
     if (held.current?.pointer === e.pointerId) letGo(drop)
   }
 
+  const first = under[0] && places.get(under[0].id)
+  const frame = spot && { ...(first ?? layout.piles.stock!), long: first ? places.get(under.at(-1)!.id)!.y - first.y : 0 }
+  const words = spot && [under[0] && cardName(t, under[0]), pileName(t, hand ? hand.to : spot.pile)].filter(Boolean).join(', ')
   const piles = Object.entries(layout.piles)
   const byId = Object.entries(table).flatMap(([pile, cards]) => cards.map((card, i) => ({ pile, card, top: i === cards.length - 1 })))
   byId.sort((a, b) => a.card.id - b.card.id)
@@ -169,7 +181,7 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
       data-testid="table"
     >
       {piles.map(([pile, place]) => (
-        <Slot key={pile} pile={pile} t={t} lit={aim === pile} empty={!table[pile]!.length} size={side} place={aim === pile ? litPlace(pile, table[pile]!, layout) : place} />
+        <Slot key={pile} pile={pile} t={t} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
       ))}
       {byId.map(({ pile, card, top }) => (
         <div
@@ -178,7 +190,7 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
             if (element) elements.current.set(card.id, element)
             return () => void elements.current.delete(card.id)
           }}
-          className={`card ${card.faceUp && canTake(pile, top ? [card] : [card, card]) ? 'can-take' : ''} ${pile === 'stock' ? 'cursor-pointer' : ''} ${hinted.includes(card) ? 'hinted' : ''}`}
+          className={`card ${card.faceUp && canTake(pile, top ? [card] : [card, card]) ? 'can-take' : ''} ${pile === 'stock' ? 'cursor-pointer' : ''} ${hinted.includes(card) ? 'hinted' : ''} ${hand && under.includes(card) ? 'held' : ''}`}
           style={side}
           data-card={card.id}
           data-pile={pile}
@@ -194,8 +206,36 @@ export function Table({ game, state, t, delay }: { game: Game; state: GameState;
           <div className="card-side pointer-events-none bg-[#fff1cf] opacity-0" data-side="light" />
         </div>
       ))}
+      {frame && size.width > 0 && (
+        <div
+          className="cursor"
+          style={{ width: side.width, height: side.height + frame.long, transform: at(frame) }}
+          data-testid="cursor" data-pile={spot.pile} data-count={spot.count} data-to={hand?.to}
+        />
+      )}
+      <p className="sr-only" role="status">{words && (hand ? `${t.putDown}: ${words}` : words)}</p>
     </div>
   )
+}
+
+/** Cards in the hand lie a little askew over their goal, so that what is below can still be read. */
+function hover(cards: readonly Card[], to: string, table: Cards, layout: Layout, height: number): ReadonlyMap<number, Place> {
+  const goal = litPlace(to, table[to]!, layout)
+  const onColumn = !isFoundation(to) && table[to]!.length > 0
+  const home = cards.map((c) => layout.cards.get(c.id)!)
+  const long = home.at(-1)!.y - home[0]!.y
+  const x = goal.x + layout.cardWidth * 0.1
+  const y = Math.min(goal.y + layout.cardWidth * (onColumn ? 0.36 : 0.1), height - layout.cardHeight - long)
+  const places = new Map(layout.cards)
+  cards.forEach((card, i) => places.set(card.id, { x, y: y + home[i]!.y - home[0]!.y, z: 2000 + i }))
+  return places
+}
+
+function pileName(t: Texts, pile: string): string {
+  const house = HOUSES.find((h) => h === pile)
+  const column = (COLUMNS as readonly string[]).indexOf(pile) + 1
+  if (house) return say(t.foundation, { house: t.houses[house] })
+  return column ? say(t.column, { n: column }) : pile === 'stock' ? t.stock : t.waste
 }
 
 const differs = (a: Place | undefined, b: Place) => !a || a.x !== b.x || a.y !== b.y
@@ -257,26 +297,25 @@ interface SlotProps {
   pile: string
   t: Texts
   lit: boolean
+  /** The held card may go here as well. */
+  open: boolean
   empty: boolean
   size: { width: number; height: number }
   place: { x: number; y: number }
 }
 
-function Slot({ pile, t, lit, empty, size, place }: SlotProps) {
+function Slot({ pile, t, lit, open, empty, size, place }: SlotProps) {
   const house = HOUSES.find((h) => h === pile)
-  const column = (COLUMNS as readonly string[]).indexOf(pile) + 1
-  const label = house
-    ? say(t.foundation, { house: t.houses[house] })
-    : column ? say(t.column, { n: column }) : pile === 'stock' ? t.stock : t.waste
+  const marked = lit || open
   return (
     <div
-      className={`absolute left-0 top-0 rounded-[5%/3.4%] border-2 ${lit ? 'border-petrol shadow-[0_0_0_5px_#96e6da]' : 'border-bronze/70'} ${pile === 'stock' ? 'cursor-pointer' : ''}`}
-      style={{ ...size, transform: at(place), zIndex: lit ? 900 : 0, background: 'none', pointerEvents: lit ? 'none' : 'auto' }}
+      className={`absolute left-0 top-0 rounded-[5%/3.4%] border-2 ${lit ? 'border-petrol shadow-[0_0_0_5px_#96e6da]' : open ? 'border-petrol/70 shadow-[0_0_12px_2px_#96e6da88]' : 'border-bronze/70'} ${pile === 'stock' ? 'cursor-pointer' : ''}`}
+      style={{ ...size, transform: at(place), zIndex: marked ? 900 : 0, background: 'none', pointerEvents: marked ? 'none' : 'auto' }}
       role="group"
-      aria-label={label}
+      aria-label={pileName(t, pile)}
       data-slot={pile}
     >
-      {(!lit || empty) && (
+      {(!marked || empty) && (
         <svg viewBox="0 0 200 300" className="size-full" aria-hidden="true">
           {house && <path d={sign(house, 100, 150, 46)} fill="none" stroke={PALETTE[house].tone} strokeWidth="2.5" />}
           {pile === 'stock' && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}

@@ -28,6 +28,8 @@ export class Jukebox {
   private volume = 0
   private turn = 0
   private started = false
+  /** Another window plays. */
+  private asleep = false
   private readonly files = new Map<string, Promise<string>>()
 
   constructor() {
@@ -51,6 +53,8 @@ export class Jukebox {
 
   /** Must be called from a press the first time, or the browser keeps silent. */
   start() {
+    this.asleep = false
+    this.resume()
     if (this.started) return
     this.started = true
     this.play(PLAYING[0]!, { fadeIn: 0.3 })
@@ -63,8 +67,18 @@ export class Jukebox {
     this.rest()
   }
 
+  sleep() {
+    this.asleep = true
+    this.rest()
+  }
+
+  /** Worth a try with every press: the browser may have refused to play before the first real one. */
+  resume() {
+    if (this.started) this.rest()
+  }
+
   private rest() {
-    const quiet = !this.on || document.hidden
+    const quiet = !this.on || this.asleep || document.hidden
     for (const { audio } of this.decks) {
       if (quiet) audio.pause()
       else if (audio.paused && !audio.ended) void audio.play().catch(() => {})

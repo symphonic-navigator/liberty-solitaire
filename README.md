@@ -13,7 +13,7 @@ king. Win, and the four towers lift off.
 
 First playable version: Klondike with draw 1 or draw 3, unlimited undo, auto-resolve, a score across all games, and five
 languages (German, English, French, Spanish, Italian). Three songs, lift doors, hints, and a detector that says so when a game
-can't be won any more. Still to come: controller support, desktop builds. See the [specs](docs/specs).
+can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
 
 ## Honest odds
 
@@ -34,17 +34,23 @@ times: the more often it gets stuck, the harder the deal. "Solvable deals only" 
 
 ## Controls
 
-| Input | Does |
-|---|---|
-| Drag | moves a card or a run |
-| Double click, double tap | sends a card to its foundation |
-| Click on the stock, Space | draws |
-| Ctrl+Z / Ctrl+Shift+Z | undo / redo |
-| F | finishes the game, when no decision is left |
-| H | hint: the best move by the cards you can see |
-| N | new game |
-| M | music off and on |
-| Esc | puts a held card back |
+| Does | Mouse, touch | Keyboard | Controller (Xbox names) |
+|---|---|---|---|
+| move a card or a run | drag | arrow keys, Enter | D-pad or left stick, A |
+| send a card to its foundation | double click, double tap | Enter twice | A twice |
+| put a held card back | | Esc | B |
+| draw | click on the stock | Space | X |
+| hint: the best move by the cards you can see | button | H | Y |
+| undo / redo | buttons | Ctrl+Z / Ctrl+Shift+Z | LB / RB |
+| finish the game, when no decision is left | button | F | hold View |
+| menu | button | Esc | Menu |
+| new game, music | buttons | N, M | in the menu |
+
+The cursor stops only at cards that have a move. A picked-up card flies to the most likely place at once; the arrows lead to the
+others. The game shows the symbols of the controller you hold: Xbox, PlayStation or Nintendo. A browser reveals a controller
+only after its first press, so press any button once.
+
+Opened in two windows, the game plays in one of them: stepping in closes the lift doors of the other.
 
 ## Development
 

@@ -7,13 +7,17 @@ import { drawLaunch, FIRST_IGNITION, LAUNCH_LENGTH } from './launch'
 import { calm } from './motion'
 import { pointsFor, scoreOf } from './record'
 import { Score } from './Score'
+import { Key, type Shown } from './Key'
 
-interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; onNext: () => void }
+interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; symbols: Shown; onNext: () => void }
+
+/** What a controller sends, which has no events of its own. */
+export const SKIP = 'skip-launch'
 
 /** The last card flies home before the posters grow. */
 const LANDING = 0.35
 
-export function Win({ state, t, language, jukebox, onNext }: Props) {
+export function Win({ state, t, language, jukebox, symbols, onNext }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const time = useRef(-LANDING)
   const [done, setDone] = useState(calm)
@@ -79,9 +83,11 @@ export function Win({ state, t, language, jukebox, onNext }: Props) {
     }
     addEventListener('keydown', skip, true)
     addEventListener('pointerdown', skip, true)
+    addEventListener(SKIP, skip)
     return () => {
       removeEventListener('keydown', skip, true)
       removeEventListener('pointerdown', skip, true)
+      removeEventListener(SKIP, skip)
     }
   }, [done])
 
@@ -98,7 +104,7 @@ export function Win({ state, t, language, jukebox, onNext }: Props) {
           <div className="mb-5 flex justify-center">
             <Score value={scoreOf(counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />
           </div>
-          <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}</button>
+          <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}<Key shown={symbols} command="press" /></button>
         </div>
       )}
     </div>

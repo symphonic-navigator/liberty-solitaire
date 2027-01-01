@@ -1,6 +1,6 @@
 import { klondike, type Draw } from '../../rules/klondike/rules'
 import { easeOf } from '../../solver/player'
-import list from './klondike.json'
+import list from './klondike.json' with { type: 'json' }
 
 export type Level = 'easy' | 'medium' | 'hard'
 export const LEVELS: readonly Level[] = ['easy', 'medium', 'hard']

@@ -66,22 +66,44 @@ export class Game {
   state: GameState
   private readonly saves: Saves
   private readonly listeners = new Set<() => void>()
-  private counted: boolean
+  private counted = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private searching: ReturnType<typeof setTimeout> | undefined
 
-  constructor(private readonly needs: Needs) {
+  /** Behind closed doors it starts asleep: another window may be playing. */
+  constructor(private readonly needs: Needs, private awake = true) {
     this.saves = new Saves(needs.storage)
+    this.state = this.load()
+    if (awake) this.begun()
+  }
+
+  /** Takes up what is saved now, which another window may have left. */
+  wake() {
+    this.sleep()
+    this.awake = true
+    this.state = this.load()
+    this.begun()
+    for (const listener of this.listeners) listener()
+  }
+
+  /** From now on another window plays. This one saves nothing any more. */
+  sleep() {
+    this.awake = false
+    clearTimeout(this.timer)
+    clearTimeout(this.searching)
+  }
+
+  private load(): GameState {
     const settings = this.saves.settings()
     const record = this.saves.record() ?? EMPTY_RECORD
     const saved = this.saves.game()
     this.counted = saved?.counted ?? false
     const next = saved
       ? { deal: saved.deal, level: saved.level ?? levelOf(saved.deal, saved.draw), again: saved.again }
-      : needs.nextDeal(settings, new Set(record.seen))
+      : this.needs.nextDeal(settings, new Set(record.seen))
     const draw = saved?.draw ?? settings.draw
     const session = saved?.session ?? begin(klondike.deal(next.deal, { draw }))
-    this.state = {
+    return {
       ...next, draw, session, record, settings,
       solvable: saved?.solvable ?? settings.solvable,
       phase: 'playing',
@@ -92,6 +114,9 @@ export class Game {
       dealt: saved ? 0 : 1,
       cannotSave: false,
     }
+  }
+
+  private begun() {
     this.keep()
     this.state = { ...this.state, cannotSave: this.saves.refused }
     this.lookForAWayOn()
@@ -103,6 +128,7 @@ export class Game {
     const isOld = (win: Win) => !win.level
     if (!this.state.record.wins.some(isOld)) return
     setTimeout(() => {
+      if (!this.awake) return
       const win = this.state.record.wins.find(isOld)
       if (!win) return
       const level = levelOf(win.deal, win.draw)
@@ -126,6 +152,7 @@ export class Game {
   }
 
   private keep() {
+    if (!this.awake) return
     const { deal, draw, session, phase, level, solvable, again } = this.state
     this.saves.keepGame(phase === 'won' || phase === 'over' ? null : { deal, draw, session, level, solvable, again, counted: this.counted })
   }
