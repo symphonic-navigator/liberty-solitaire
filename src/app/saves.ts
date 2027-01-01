@@ -1,0 +1,123 @@
+import { begin, play, type Session } from '../engine/session'
+import type { Move } from '../engine/table'
+import { klondike, type Draw } from '../rules/klondike/rules'
+import { isLanguage, type Language } from './languages'
+import { EMPTY_RECORD, type GameRecord, type Win } from './record'
+
+/** Both may throw: a browser can refuse to keep anything. */
+export interface Storage {
+  get(key: string): string | null
+  set(key: string, value: string): void
+}
+
+export interface SavedGame {
+  readonly deal: number
+  readonly draw: Draw
+  readonly session: Session
+  /** Whether this deal is in the statistics already. */
+  readonly counted: boolean
+}
+
+export interface Settings {
+  /** For the next deal. */
+  readonly draw: Draw
+  /** Null follows the system. */
+  readonly language: Language | null
+}
+
+const KEY = { game: 'liberty-solitaire/game', record: 'liberty-solitaire/record', settings: 'liberty-solitaire/settings' }
+
+const isDraw = (x: unknown): x is Draw => x === 1 || x === 3
+const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
+const isMove = (x: unknown): x is Move =>
+  isObject(x) && typeof x.from === 'string' && typeof x.to === 'string' && isCount(x.count)
+const isWin = (x: unknown): x is Win => isObject(x) && isCount(x.deal) && isDraw(x.draw) && typeof x.at === 'number'
+
+function parse(text: string | null): unknown {
+  try {
+    return text === null ? undefined : JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/** Plays a saved game again from its moves. Null if anything about it is odd. */
+function replay(data: unknown): SavedGame | null {
+  if (!isObject(data) || data.rules !== klondike.id || data.version !== klondike.version) return null
+  const { deal, draw, moves, at, counted } = data
+  if (!isCount(deal) || !isDraw(draw) || !Array.isArray(moves) || !isCount(at) || at > moves.length) return null
+  let all = begin(klondike.deal(deal, { draw }))
+  let now = all
+  for (const move of moves) {
+    const steps = isMove(move) && klondike.steps(all.table, move, { draw })
+    if (!steps) return null
+    all = play(all, move, steps)
+    if (all.at === at) now = all
+  }
+  return { deal, draw, session: { ...now, played: all.played }, counted: counted === true }
+}
+
+export class Saves {
+  /** True once the browser refused to keep something. */
+  refused = false
+
+  constructor(private readonly storage: Storage) {}
+
+  private read(key: string): string | null {
+    try {
+      return this.storage.get(key)
+    } catch {
+      this.refused = true
+      return null
+    }
+  }
+
+  private write(key: string, value: string) {
+    try {
+      this.storage.set(key, value)
+    } catch {
+      this.refused = true
+    }
+  }
+
+  game(): SavedGame | null {
+    const text = this.read(KEY.game)
+    if (!text) return null
+    const game = replay(parse(text))
+    if (!game) this.write(KEY.game + '-broken', text)
+    return game
+  }
+
+  keepGame(game: SavedGame | null) {
+    if (!game) return this.write(KEY.game, '')
+    const { deal, draw, counted, session } = game
+    const moves = session.played.map((p) => p.move)
+    this.write(KEY.game, JSON.stringify({ rules: klondike.id, version: klondike.version, deal, draw, counted, at: session.at, moves }))
+  }
+
+  record(): GameRecord | null {
+    const data = parse(this.read(KEY.record))
+    if (!isObject(data) || !Array.isArray(data.wins) || !isCount(data.played) || !isCount(data.won)) return null
+    return { played: data.played, won: data.won, wins: data.wins.filter(isWin) }
+  }
+
+  /** Changes the record as it is now, which another window may have written. */
+  changeRecord(known: GameRecord, change: (record: GameRecord) => GameRecord): GameRecord {
+    const next = change(this.record() ?? known)
+    this.write(KEY.record, JSON.stringify(next))
+    return next
+  }
+
+  settings(): Settings {
+    const data = parse(this.read(KEY.settings))
+    const from = isObject(data) ? data : {}
+    return { draw: isDraw(from.draw) ? from.draw : 1, language: isLanguage(from.language) ? from.language : null }
+  }
+
+  keepSettings(settings: Settings) {
+    this.write(KEY.settings, JSON.stringify(settings))
+  }
+
+  static readonly emptyRecord = EMPTY_RECORD
+}

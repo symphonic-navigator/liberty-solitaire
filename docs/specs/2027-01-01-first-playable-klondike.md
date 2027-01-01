@@ -1,6 +1,6 @@
 # First playable Klondike
 
-Status: **waiting for Chris's review**. Nothing is built before that.
+Status: **approved by Chris, 2027-01-01.**
 
 Marks: **[D]** decided by Chris (Kumbu notes, 2027-01-01). **[C]** Claude's call in this spec, open to change.
 Everything else follows from the notes in `/SWE/Liberty Solitaire/`.

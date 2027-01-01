@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+@import '@fontsource/limelight/latin-400.css';
+@import '@fontsource/limelight/latin-ext-400.css';
+@import '@fontsource/josefin-sans/latin-400.css';
+@import '@fontsource/josefin-sans/latin-600.css';
+@import '@fontsource/josefin-sans/latin-ext-400.css';
+@import '@fontsource/josefin-sans/latin-ext-600.css';
+
+@theme {
+  --font-title: Limelight, Georgia, serif;
+  --font-body: 'Josefin Sans', Futura, sans-serif;
+  --color-night: #13060c;
+  --color-table: #2a0d19;
+  --color-ray: #341120;
+  --color-wine: #5b1732;
+  --color-gold: #e3ae3b;
+  --color-cream: #f6e3c4;
+  --color-petrol: #96e6da;
+  --color-bronze: #7a4a35;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    overflow: hidden;
+    color-scheme: dark;
+    color: var(--color-cream);
+    background: var(--color-table);
+    font: 400 17px/1.4 var(--font-body);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  :focus-visible { outline: 3px solid var(--color-petrol); outline-offset: 2px; }
+}
+
+@layer components {
+  .rays {
+    background: repeating-conic-gradient(from -95deg at 50% 106%, var(--color-ray) 0 10deg, var(--color-table) 10deg 20deg);
+  }
+  .button {
+    min-height: 44px;
+    padding: 4px 18px 0;
+    border: 1px solid var(--color-gold);
+    font-weight: 600;
+    color: var(--color-cream);
+    background: var(--color-table);
+    cursor: pointer;
+  }
+  .button:hover:enabled { background: var(--color-wine); }
+  .button:disabled { opacity: 0.4; cursor: default; }
+  .button.chosen { background: var(--color-gold); color: var(--color-table); }
+  /* A double gold line, like the frames in the lift. */
+  .framed {
+    border: 2px solid var(--color-gold);
+    outline: 1px solid var(--color-gold);
+    outline-offset: -9px;
+    background: var(--color-night);
+  }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(19 6 12 / 0.7); }
+
+  .card {
+    position: absolute;
+    top: 0;
+    left: 0;
+    will-change: transform;
+    touch-action: none;
+  }
+  .card-side { position: absolute; inset: 0; overflow: hidden; border-radius: 5%/3.4%; }
+  .card-side svg { display: block; width: 100%; height: 100%; }
+  /* Long and hard-edged, as on a travel poster. */
+  .card-shadow { position: absolute; inset: 0; background: rgb(10 2 6 / 0.45); opacity: 0; border-radius: 5%/3.4%; }
+  .card.held .card-shadow { opacity: 1; transform: translate(9%, 7%); transition: transform 120ms, opacity 120ms; }
+  .card.held .card-side { transform: translateY(-2%); }
+  .card.can-take { cursor: grab; }
+  .card.held { cursor: grabbing; }
+}
