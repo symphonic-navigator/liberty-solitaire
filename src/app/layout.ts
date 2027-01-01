@@ -1,20 +1,33 @@
 import type { Table } from '../engine/table'
 import type { Board } from './games/kind'
+import type { View } from './view'
 
 // All measures are in card widths.
 const HEIGHT = 1.5
-const GAP = 0.16
-const MARGIN = 0.25
-const BETWEEN_ROWS = 0.22
-const FAN = 0.36
-/** What shows of a covered card: as we like it, and the least that still shows value and house. */
-const UP = { wide: 0.26, tight: 0.19 }
-const DOWN = { wide: 0.1, tight: 0.035 }
-/** Six cards face down and a run from Architect to 1 on top. Anything longer moves closer together. */
-const LONGEST = 6 * DOWN.tight + 12 * UP.tight + HEIGHT
+const TOP = 0.08
 /** How far each further deal in the stock sticks out. */
 const DEAL_LEFT = 0.07
-const DOWNWARDS = 0.08 + HEIGHT + BETWEEN_ROWS + LONGEST + 0.08
+
+interface Measures {
+  readonly gap: number
+  readonly margin: number
+  readonly betweenRows: number
+  readonly fan: number
+  /** What shows of a covered card: as we like it, and the least that still shows value and house. */
+  readonly up: { readonly wide: number; readonly tight: number }
+  readonly down: { readonly wide: number; readonly tight: number }
+  /** What must show of the last card of a very long column. */
+  readonly last: number
+  /** The height of a card's header, where a card is 200 wide. */
+  readonly header: number
+}
+const MEASURES: Readonly<Record<View, Measures>> = {
+  table: { gap: 0.16, margin: 0.25, betweenRows: 0.22, fan: 0.36, up: { wide: 0.26, tight: 0.19 }, down: { wide: 0.1, tight: 0.035 }, last: HEIGHT + 0.08, header: 47 },
+  // Width is scarce, height is not.
+  upright: { gap: 0.05, margin: 0.06, betweenRows: 0.14, fan: 0.42, up: { wide: 0.48, tight: 0.41 }, down: { wide: 0.1, tight: 0.035 }, last: HEIGHT + 0.08, header: 82 },
+  // Height is scarce. A column hardly ever gets so long that its last card runs out of the picture.
+  sideways: { gap: 0.04, margin: 0.04, betweenRows: 0.1, fan: 0.36, up: { wide: 0.36, tight: 0.31 }, down: { wide: 0.08, tight: 0.035 }, last: 0.42, header: 64 },
+}
 const WIDEST = 210
 
 export interface Place {
@@ -25,6 +38,9 @@ export interface Place {
 export interface Layout {
   readonly cardWidth: number
   readonly cardHeight: number
+  /** Between two columns. */
+  readonly gap: number
+  readonly header: number
   readonly cards: ReadonlyMap<number, Place>
   readonly piles: Readonly<Record<string, { readonly x: number; readonly y: number }>>
 }
@@ -32,13 +48,16 @@ export interface Layout {
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
 
 /** Where everything lies. The cards are as large as the longest possible column allows. */
-export function layOut({ across, columns, upper, fanned, stockBy }: Board, table: Table, width: number, height: number): Layout {
-  const side = across + (across - 1) * GAP
-  const w = Math.min(width / (side + 2 * MARGIN), height / DOWNWARDS, WIDEST)
+export function layOut({ across, columns, upper, fanned, stockBy }: Board, table: Table, width: number, height: number, view: View = 'table'): Layout {
+  const { gap, margin, betweenRows, fan, up: UP, down: DOWN, last, header } = MEASURES[view]
+  const side = across + (across - 1) * gap
+  // Six cards face down and a run from Architect to 1 on top. Anything longer moves closer together.
+  const downwards = TOP + HEIGHT + betweenRows + (6 * DOWN.tight + 12 * UP.tight) + last
+  const w = Math.min(width / (side + 2 * margin), height / downwards, WIDEST)
   const left = (width - side * w) / 2
-  const at = (slot: number) => left + slot * (1 + GAP) * w
-  const top = 0.08 * w
-  const below = top + (HEIGHT + BETWEEN_ROWS) * w
+  const at = (slot: number) => left + slot * (1 + gap) * w
+  const top = TOP * w
+  const below = top + (HEIGHT + betweenRows) * w
   const piles: Record<string, { x: number; y: number }> = {}
   for (const [pile, slot] of Object.entries(upper)) piles[pile] = { x: at(slot), y: top }
   columns.forEach((column, i) => (piles[column] = { x: at(i), y: below }))
@@ -53,17 +72,18 @@ export function layOut({ across, columns, upper, fanned, stockBy }: Board, table
     const downs = covered.length - ups
     const wide = ups * UP.wide + downs * DOWN.wide
     const tight = ups * UP.tight + downs * DOWN.tight
-    const room = (height - below) / w - 0.08 - HEIGHT
+    const space = (height - below) / w
+    const room = space - 0.08 - HEIGHT
     const k = wide <= room || wide === tight ? 1 : Math.max(0, (room - tight) / (wide - tight))
-    const squeeze = Math.min(1, Math.max(0, room) / (tight || 1))
+    const squeeze = Math.min(1, Math.max(0, space - last) / (tight || 1))
     let strip = 0
     content.forEach((card, i) => {
-      const aside = pile === fanned ? Math.max(0, i - Math.max(0, content.length - 3)) * FAN
+      const aside = pile === fanned ? Math.max(0, i - Math.max(0, content.length - 3)) * fan
         : pile === 'stock' && stockBy ? Math.floor(i / stockBy) * DEAL_LEFT : 0
       cards.set(card.id, { x: x + aside * w, y: y + strip * w, z: z++ })
       const { wide, tight } = card.faceUp ? UP : DOWN
       if (isColumn) strip += mix(tight, wide, k) * squeeze
     })
   }
-  return { cardWidth: w, cardHeight: w * HEIGHT, cards, piles }
+  return { cardWidth: w, cardHeight: w * HEIGHT, gap: gap * w, header, cards, piles }
 }

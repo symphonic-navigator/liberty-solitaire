@@ -6,6 +6,13 @@
 @import '@fontsource/josefin-sans/latin-ext-400.css';
 @import '@fontsource/josefin-sans/latin-ext-600.css';
 
+/* A phone held upright or on its side. view.ts has the same limits. */
+@custom-variant upright (@media (orientation: portrait) and (max-width: 499.98px));
+@custom-variant sideways (@media (orientation: landscape) and (max-height: 499.98px));
+@custom-variant phone {
+  @media ((orientation: portrait) and (max-width: 499.98px)) or ((orientation: landscape) and (max-height: 499.98px)) { @slot; }
+}
+
 @theme {
   --font-title: Limelight, Georgia, serif;
   --font-body: 'Josefin Sans', Futura, sans-serif;
@@ -21,6 +28,7 @@
 
 @layer base {
   html, body, #root { height: 100%; }
+  html { overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
     overflow: hidden;
@@ -29,12 +37,28 @@
     background: var(--color-table);
     font: 400 17px/1.4 var(--font-body);
     user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
     -webkit-user-select: none;
   }
   :focus-visible { outline: 3px solid var(--color-petrol); outline-offset: 2px; }
 }
 
 @layer components {
+  /* Clear of a phone's camera and of the bar at its lower edge. */
+  .safe { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .message {
+    position: fixed;
+    right: calc(0.75rem + env(safe-area-inset-right));
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+    left: calc(0.75rem + env(safe-area-inset-left));
+    @variant sideways {
+      right: calc(6.25rem + env(safe-area-inset-right));
+      bottom: calc(0.5rem + env(safe-area-inset-bottom));
+      left: calc(5.5rem + env(safe-area-inset-left));
+    }
+  }
   .rays {
     background: repeating-conic-gradient(from -95deg at 50% 106%, var(--color-ray) 0 10deg, var(--color-table) 10deg 20deg);
   }
@@ -106,6 +130,7 @@
     white-space: nowrap;
     vertical-align: middle;
   }
+  header .key, footer .key { @variant phone { display: none; } }
   .key svg { margin-top: -0.1em; }
   /* Fills while View is held. */
   .holding { background: linear-gradient(90deg, var(--color-cream) 50%, var(--color-gold) 50%) 100% 0 / 200% 100%; animation: hold 500ms linear forwards; }

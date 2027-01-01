@@ -11,9 +11,12 @@ import { layOut, type Layout, type Place } from './layout'
 import { at, calm, DEAL_TRAVEL, dealDelay, lightUp, settle, travel, turn } from './motion'
 import type { Cue } from './sound/cues'
 import type { Sounds } from './sound/player'
+import type { View } from './view'
 
 const DOUBLE = 350 // ms between two taps
 const SLACK = 5 // px before a press becomes a drag
+const FINGER_SLACK = 9 // and for a finger, which never lies quite still
+const LIFT = 44 // px: how far a card floats above the finger that drags it
 
 interface Held {
   readonly pointer: number
@@ -21,6 +24,7 @@ interface Held {
   readonly cards: readonly Card[]
   readonly startX: number
   readonly startY: number
+  readonly finger: boolean
   moving: boolean
 }
 interface Shown extends Place {
@@ -28,7 +32,7 @@ interface Shown extends Place {
 }
 
 /** `delay`: how long a new deal waits, in milliseconds, until the doors show the table. */
-export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; state: GameState; cursor: CursorState; sounds: Sounds; t: Texts; delay: number }) {
+export function Table({ game, state, cursor, sounds, t, delay, view }: { game: Game; state: GameState; cursor: CursorState; sounds: Sounds; t: Texts; delay: number; view: View }) {
   const { table } = state.session
   const kind = kindOf(state.game)
   const { board } = kind
@@ -40,7 +44,7 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
   const lastTap = useRef({ id: -1, time: 0 })
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [target, setTarget] = useState<string | null>(null)
-  const layout = layOut(board, table, size.width, size.height)
+  const layout = layOut(board, table, size.width, size.height, view)
   const hint = state.hint === 'none' ? null : state.hint
   const draws = hint && (hint.from === 'stock' || hint.to === 'stock')
   const hinted = hint && !draws ? table[hint.from]!.slice(-hint.count) : []
@@ -120,6 +124,8 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
     addEventListener('keydown', onKey, true)
     return () => removeEventListener('keydown', onKey, true)
   })
+  // A phone was turned, or the window changed: the finger is somewhere else on the table now.
+  useLayoutEffect(() => letGo(false), [size])
   // A move by key or by auto-resolve takes the cards out of the hand.
   useLayoutEffect(() => letGo(false), [state.session])
 
@@ -127,7 +133,7 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
   const press = (e: PointerEvent) => {
     if (e.button !== 0 || held.current) return
     const { left, top } = box.current!.getBoundingClientRect()
-    const hit = pileAt(table, layout, e.clientX - left, e.clientY - top)
+    const hit = pileAt(table, layout, view, e.clientX - left, e.clientY - top)
     if (!hit) return
     const { pile, card } = hit
     if (pile === 'stock') return void game.draw()
@@ -141,15 +147,17 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
     settle(box.current!)
     sounds.stopDealing()
     box.current!.setPointerCapture(e.pointerId)
-    held.current = { pointer: e.pointerId, from: pile, cards, startX: e.clientX, startY: e.clientY, moving: false }
+    held.current = { pointer: e.pointerId, from: pile, cards, startX: e.clientX, startY: e.clientY, finger: e.pointerType === 'touch', moving: false }
   }
 
   const drag = (e: PointerEvent) => {
     const hand = held.current
     if (!hand || e.pointerId !== hand.pointer) return
     const dx = e.clientX - hand.startX
-    const dy = e.clientY - hand.startY
-    if (!hand.moving && Math.hypot(dx, dy) < SLACK) return
+    const far = Math.hypot(dx, e.clientY - hand.startY)
+    if (!hand.moving && far < (hand.finger ? FINGER_SLACK : SLACK)) return
+    // It rises as the finger sets off, so that it doesn't jump.
+    const dy = e.clientY - hand.startY - (hand.finger ? Math.min(LIFT, far) : 0)
     if (!hand.moving) sounds.play([{ sound: 'pick' }])
     hand.moving = true
     lastTap.current = { id: -1, time: 0 }
@@ -208,7 +216,7 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
           <div className="card-shadow" />
           <div className="card-side" data-side="back" style={{ visibility: card.faceUp ? 'hidden' : 'visible' }}><Back /></div>
           <div className="card-side" data-side="front" style={{ visibility: card.faceUp ? 'visible' : 'hidden' }}>
-            <Front house={card.house} value={card.value} />
+            <Front house={card.house} value={card.value} header={layout.header} />
           </div>
           <div className="card-side pointer-events-none bg-[#fff1cf] opacity-0" data-side="light" />
         </div>
@@ -252,9 +260,11 @@ const source = ({ piles, cardWidth, cardHeight }: Layout, width: number) => pile
 
 const differs = (a: Place | undefined, b: Place) => !a || a.x !== b.x || a.y !== b.y
 
-function pileAt(table: Cards, layout: Layout, x: number, y: number): { pile: string; card?: Card } | null {
+function pileAt(table: Cards, layout: Layout, view: View, x: number, y: number): { pile: string; card?: Card } | null {
+  // On a phone the gaps belong to their neighbours.
+  const beside = view === 'table' ? 0 : layout.gap / 2
   const inside = (place: { x: number; y: number }) =>
-    x >= place.x && x < place.x + layout.cardWidth && y >= place.y && y < place.y + layout.cardHeight
+    x >= place.x - beside && x < place.x + layout.cardWidth + beside && y >= place.y && y < place.y + layout.cardHeight
   for (const [pile, place] of Object.entries(layout.piles)) {
     const card = table[pile]!.findLast((c) => inside(layout.cards.get(c.id)!))
     if (card) return { pile, card }

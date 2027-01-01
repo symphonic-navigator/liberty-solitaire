@@ -17,6 +17,7 @@ import { Score } from './Score'
 import { Seat } from './seat'
 import type { Sounds } from './sound/player'
 import { Table } from './Table'
+import { useView } from './view'
 import { SKIP, Win } from './Win'
 
 /** What lies over the table and takes all input: a dialog, or the sign after a win. */
@@ -35,11 +36,24 @@ const MOUSE_WAKES = 8
 const modeName = (t: Texts, { id }: Kind, mode: number) =>
   id === 'klondike' ? (mode === 1 ? t.drawOne : t.drawThree) : mode === 1 ? t.oneHouse : t.twoHouses
 
+/** What undo and redo say. A phone has room for an arrow only. */
+function Turn({ text, back }: { text: string; back?: boolean }) {
+  return (
+    <>
+      <span className="phone:hidden">{text}</span>
+      <svg viewBox="0 0 24 24" className={`mx-auto -mt-1 hidden size-6 phone:block ${back ? '-scale-x-100' : ''}`} aria-hidden="true">
+        <path d="M9 4L4 9l5 5M4 9h10a5 5 0 0 1 0 10H8" fill="none" stroke="currentColor" strokeWidth="2.5" />
+      </svg>
+    </>
+  )
+}
+
 interface Props { game: Game; cursor: Cursor; jukebox: Jukebox; sounds: Sounds }
 
 export function App({ game, cursor, jukebox, sounds }: Props) {
   const state = useSyncExternalStore(game.subscribe, game.getState)
   const place = useSyncExternalStore(cursor.subscribe, cursor.getState)
+  const view = useView()
   const [shown, setShown] = useState<Shown>(null)
   const [holding, setHolding] = useState(false)
   const [elsewhere, setElsewhere] = useState(false)
@@ -262,9 +276,9 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const shut = doors === 'closed' || doors === 'closing'
 
   return (
-    <div className={`rays flex h-dvh flex-col ${shown ? 'by-hand' : ''}`}>
-      <header inert={shut} className="flex h-14 shrink-0 items-center gap-4 border-b border-gold/40 bg-night/60 px-4">
-        <h1 className="mr-auto truncate pt-1 font-title text-xl text-gold sm:text-2xl">Liberty Solitaire</h1>
+    <div className={`rays safe flex h-dvh flex-col sideways:flex-row ${shown ? 'by-hand' : ''}`}>
+      <header inert={shut} className="flex h-14 shrink-0 items-center gap-4 border-b border-gold/40 bg-night/60 px-4 upright:gap-2 upright:px-2 sideways:h-full sideways:w-20 sideways:flex-col-reverse sideways:justify-end sideways:gap-2 sideways:border-r sideways:border-b-0 sideways:px-0 sideways:py-2">
+        <h1 className="mr-auto truncate pt-1 font-title text-xl text-gold sm:text-2xl upright:hidden sideways:hidden">Liberty Solitaire</h1>
         <p className="hidden truncate pt-1 lg:block" data-testid="about">{about.join(' · ')}</p>
         <Score value={totalOf(state)} label={t.score} language={language} testId="score" />
         <button className="button px-3!" aria-label={t.music} aria-pressed={settings.music} title={`${t.music} (M)`} onClick={toggleMusic} onMouseDown={keepFocus}>
@@ -279,48 +293,49 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
           <span className="max-sm:hidden"><Key shown={shown} command="menu" /></span>
         </button>
       </header>
-      <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden">{about.join(' · ')}</p>
+      <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden upright:text-sm/6 sideways:hidden">{about.join(' · ')}</p>
 
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
-      {doors === 'closed' ? <div className="flex-1" /> : <Table key={`${state.game} ${lesson?.at ?? ''}`} game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} />}
+      {doors === 'closed' ? <div className="flex-1" /> : <Table key={`${state.game} ${lesson?.at ?? ''}`} game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} view={view} />}
 
-      <footer inert={shut} className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4" onMouseDown={keepFocus}>
-        <div className="flex gap-2">
-          <button className="button px-3! sm:px-4.5!" disabled={phase === 'won' || phase === 'over' || !canUndo(session)} onClick={() => game.undo()}>{t.undo}<Key shown={shown} command="undo" /></button>
-          <button className="button px-3! max-sm:hidden" disabled={phase !== 'playing' || !canRedo(session)} onClick={() => game.redo()}>{t.redo}<Key shown={shown} command="redo" /></button>
-          <button className="button px-3! sm:px-4.5!" disabled={phase !== 'playing'} title={`${t.hint} (H)`} onClick={() => game.hint()}>{t.hint}<Key shown={shown} command="hint" /></button>
+      <footer inert={shut} className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4 upright:grid-cols-[1fr_auto] upright:px-2 sideways:flex sideways:h-full sideways:w-23 sideways:flex-col sideways:items-stretch sideways:px-1 sideways:py-2" onMouseDown={keepFocus}>
+        <div className="flex gap-2 sideways:mb-auto sideways:flex-wrap sideways:gap-1.5 upright:gap-1.5">
+          <button className="button px-3! sm:px-4.5! phone:flex-1" aria-label={t.undo} disabled={phase === 'won' || phase === 'over' || !canUndo(session)} onClick={() => game.undo()}><Turn text={t.undo} /><Key shown={shown} command="undo" /></button>
+          <button className="button px-3! phone:flex-1" aria-label={t.redo} disabled={phase !== 'playing' || !canRedo(session)} onClick={() => game.redo()}><Turn text={t.redo} back /><Key shown={shown} command="redo" /></button>
+          <button className="button px-3! sm:px-4.5! sideways:w-full sideways:px-1!" disabled={phase !== 'playing'} title={`${t.hint} (H)`} onClick={() => game.hint()}>{t.hint}<Key shown={shown} command="hint" /></button>
         </div>
         {(state.offer || phase === 'resolving') ? (
-          <button className={`button chosen text-lg ${holding ? 'holding' : ''}`} onClick={() => game.finish()}>
+          <button className={`button chosen text-lg upright:px-6! sideways:px-1! sideways:text-base ${holding ? 'holding' : ''}`} onClick={() => game.finish()}>
             {t.finish}<Key shown={shown} command="finish" />{shown && shown !== 'keys' && phase === 'playing' && <span className="ml-2 text-sm">{t.hold}</span>}
           </button>
         ) : shown && phase === 'playing' && !lesson?.done ? (
           // What the two main buttons do right now.
-          <p className="hidden gap-5 pt-1 whitespace-nowrap md:flex" data-testid="legend">
+          <p className="hidden gap-5 pt-1 whitespace-nowrap md:flex phone:hidden" data-testid="legend">
             <span>{place.held ? t.putDown : onStock ? t.drawCard : t.pickUp}<Key shown={shown} command="press" /></span>
             {place.held ? <span>{t.putBack}<Key shown={shown} command="back" /></span> : stock && !onStock && <span>{t.drawCard}<Key shown={shown} command="draw" /></span>}
           </p>
-        ) : <span />}
-        <button className="button justify-self-end px-3! sm:px-4.5!" onClick={newGame}>{t.newGame}<Key shown={shown} command="new" /></button>
+        ) : <span className="phone:hidden" />}
+        {/* On an upright phone there is room for one of the two. The other one is in the menu as well. */}
+        <button className={`button justify-self-end px-3! sm:px-4.5! sideways:px-1! sideways:leading-tight ${state.offer || phase === 'resolving' ? 'upright:hidden' : ''}`} onClick={newGame}>{t.newGame}<Key shown={shown} command="new" /></button>
       </footer>
 
       {state.cannotSave && !warned && (
-        <div className="framed fixed inset-x-4 bottom-20 z-3000 mx-auto flex max-w-lg items-center gap-4 p-6" role="alert">
+        <div className="framed message z-3000 mx-auto flex max-w-lg items-center gap-4 p-6" role="alert">
           <p className="flex-1">{t.cannotSave}</p>
           <button className="button" onClick={() => setWarned(true)}>{t.close}</button>
         </div>
       )}
 
       {state.hint === 'none' && !state.lost && (
-        <p className="framed fixed inset-x-3 bottom-20 z-2400 mx-auto max-w-md px-6 py-4 text-center" role="status">{t.hintNone}</p>
+        <p className="framed message z-2400 mx-auto max-w-md px-6 py-4 text-center" role="status">{t.hintNone}</p>
       )}
 
       {state.blocked && (
-        <p className="framed fixed inset-x-3 bottom-20 z-2400 mx-auto max-w-md px-6 py-4 text-center" role="status">{t.blocked}</p>
+        <p className="framed message z-2400 mx-auto max-w-md px-6 py-4 text-center" role="status">{t.blocked}</p>
       )}
 
       {lesson && doors === 'open' && (
-        <div className="framed fixed inset-x-3 bottom-18 z-2400 mx-auto flex max-w-3xl flex-wrap items-center justify-end gap-3 px-6 py-4" data-testid="lesson">
+        <div className="framed message z-2400 mx-auto flex max-w-3xl flex-wrap items-center justify-end gap-3 px-6 py-4" data-testid="lesson">
           <p className="min-w-60 flex-1 text-lg/snug" role="status">{lesson.done && lesson.at === kind.lessons.length - 1 ? t.lessonsDone : t.lessons[state.game][lesson.at]}</p>
           {lesson.done ? (
             <button key="next" className="button chosen" onMouseDown={keepFocus} onClick={() => game.teach(lesson.at + 1)}>{lesson.at === kind.lessons.length - 1 ? t.play : t.next}<Key shown={shown} command="press" /></button>
@@ -332,7 +347,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
 
       {state.lost && phase === 'playing' && !quiet && doors === 'open' && (
         // Between Undo and New game, which are the two ways on. Above them where there is no room.
-        <div className="framed fixed inset-x-3 bottom-20 z-2400 mx-auto flex max-w-2xl items-center gap-4 py-3 pr-4 pl-6 lg:bottom-2" role="alert">
+        <div className="framed message z-2400 mx-auto flex max-w-2xl items-center gap-4 py-3 pr-4 pl-6 lg:bottom-2" role="alert">
           <div className="flex-1">
             <h2 className="font-title text-xl text-gold">{t.lostTitle}</h2>
             <p className="text-base/tight">{kind.board.columns.some((column) => session.table[column]!.some((card) => !card.faceUp)) ? t.lostText : t.lostTextOpen}</p>
@@ -378,6 +393,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
 
       {open === 'menu' && (
         <Dialog title={t.menu} onClose={close}>
+          {view === 'sideways' && <p className="mb-4 text-gold">{about.join(' · ')}</p>}
           <button className={`button w-full ${KINDS.length > 1 ? 'mb-2' : 'mb-6'}`} onClick={() => { close(); newGame() }}>{t.newGame}</button>
           {KINDS.length > 1 && (
             <div className="mb-2 grid grid-cols-3 gap-2" role="group" aria-label={t.game}>

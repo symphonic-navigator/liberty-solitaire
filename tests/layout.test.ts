@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { layOut } from '../src/app/layout'
+import { artDeco } from '../src/art/art-deco/cards'
+import { KINDS } from '../src/app/games'
+import { viewOf } from '../src/app/view'
 import { klondikeKind } from '../src/app/games/klondike'
 import type { Card, Table } from '../src/engine/table'
 import { klondike, COLUMNS } from '../src/rules/klondike/rules'
@@ -41,4 +44,29 @@ it('fans the last three cards of the waste', () => {
   expect(xs[3]).toBeGreaterThan(xs[2]!)
   expect(xs[4]).toBeGreaterThan(xs[3]!)
   expect(xs[4]! + l.cardWidth).toBeLessThan(l.piles.sun!.x)
+})
+
+// What a phone leaves for the table, once its browser and the game's own bars have taken their part.
+const phones = [
+  [360, 410, 'upright'], [390, 510, 'upright'], [430, 590, 'upright'], [464, 300, 'sideways'], [668, 340, 'sideways'], [754, 380, 'sideways'],
+] as const
+describe.each(phones)('a phone with %i x %i, %s', (width, height, view) => {
+  it.each(KINDS.map((kind) => [kind.id, kind] as const))('%s: everything in reach, every value readable', (id, { board, deal }) => {
+    const table: Table = { ...Object.fromEntries(Object.keys(deal(1, 1)).map((p) => [p, []])), [board.columns[0]!]: longest.column7! }
+    const l = layOut(board, table, width, height, view)
+    for (const { x, y } of Object.values(l.piles)) {
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(x + l.cardWidth).toBeLessThanOrEqual(width)
+      expect(y + l.cardHeight).toBeLessThanOrEqual(height)
+    }
+    const ys = longest.column7!.map((c) => l.cards.get(c.id)!.y)
+    const size = (artDeco('sun', 1, 1, l.header).text.size / 200) * l.cardWidth
+    expect(size).toBeGreaterThanOrEqual(id === 'spider' ? 13 : 14)
+    const header = (l.header / 200) * l.cardWidth * 0.95
+    for (let i = 7; i < 19; i++) expect(ys[i]! - ys[i - 1]!).toBeGreaterThanOrEqual(header)
+    expect(height - ys.at(-1)!).toBeGreaterThanOrEqual(header)
+  })
+})
+it('knows a phone by its shorter side', () => {
+  expect([[390, 664], [844, 340], [768, 1024], [500, 900], [1280, 499]].map(([w, h]) => viewOf(w!, h!))).toEqual(['upright', 'sideways', 'table', 'table', 'sideways'])
 })

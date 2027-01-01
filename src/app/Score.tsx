@@ -2,9 +2,9 @@
 export function Score({ value, label, language, testId }: { value: number; label: string; language: string; testId?: string }) {
   const digits = String(value).padStart(6, '0')
   return (
-    <div className="flex items-center gap-2" role="status" aria-label={`${label}: ${value.toLocaleString(language)}`} data-testid={testId} data-value={value}>
-      <span className="hidden pt-1 sm:inline" aria-hidden="true">{label}</span>
-      <span className="flex gap-0.5" aria-hidden="true">
+    <div className="flex items-center gap-2 upright:in-[header]:mr-auto sideways:in-[header]:mt-auto sideways:in-[header]:[zoom:0.52]" role="status" aria-label={`${label}: ${value.toLocaleString(language)}`} data-testid={testId} data-value={value}>
+      <span className="hidden pt-1 sm:inline sideways:in-[header]:hidden" aria-hidden="true">{label}</span>
+      <span className="flex gap-0.5 sideways:in-[header]:gap-0" aria-hidden="true">
         {[...digits].map((digit, i) => (
           <span key={i - digits.length} className="h-8 w-6 overflow-hidden bg-night font-title text-2xl/8 text-gold">
             <span
