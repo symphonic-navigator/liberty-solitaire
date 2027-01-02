@@ -84,7 +84,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const gain = gainOf(state)
   const vegas = state.vegas && !lesson
   const cash = state.again ? null : cashNow(state)
-  const inHand = { n: homeOf(session.table), cash: dollars(cash ?? 0, language) }
+  const inHand = { n: vegas ? homeOf(session.table) : 0, cash: dollars(cash ?? 0, language) }
   // The odds belong to the list. A deal from before the list has none.
   const isListed = useMemo(() => !!kind.verdictOf(deal, mode), [kind, deal, mode])
   const about = lesson
