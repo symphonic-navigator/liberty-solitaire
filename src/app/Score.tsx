@@ -39,7 +39,7 @@ export const dollars = (value: number, language: string, signed = true) =>
 export function Cash({ game, balance, t, language }: { game: number | null; balance: number; t: Texts; language: string }) {
   const sums = [...(game === null ? [] : [{ name: 'cash', label: t.vegas.thisGame, value: game }]), { name: 'balance', label: t.vegas.balance, value: balance }]
   return sums.map(({ name, label, value }) => (
-    <div key={name} className={`items-center gap-2 ${name === 'cash' ? 'hidden lg:flex' : 'flex'}`} role="status" aria-label={`${label}: ${dollars(value, language)}`} data-testid={name} data-value={value}>
+    <div key={name} className={`items-center gap-2 ${name === 'cash' ? 'hidden xl:flex whitespace-nowrap' : 'flex'}`} role="status" aria-label={`${label}: ${dollars(value, language)}`} data-testid={name} data-value={value}>
       <span className="hidden pt-1 sm:inline" aria-hidden="true">{label}</span>
       <Counter text={dollars(value, language)} />
     </div>

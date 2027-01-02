@@ -316,8 +316,8 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     <div className={`rays flex h-dvh flex-col ${shown ? 'by-hand' : ''}`}>
       <header inert={shut} className="flex h-14 shrink-0 items-center gap-4 border-b border-gold/40 bg-night/60 px-4">
         <h1 className="mr-auto truncate pt-1 font-title text-xl text-gold sm:text-2xl">Liberty Solitaire</h1>
-        <p className="hidden truncate pt-1 lg:block" data-testid="about">{about.join(' · ')}</p>
-        {settings.counters && !lesson && <Clock game={game} t={t} className="hidden pt-1 whitespace-nowrap lg:inline" />}
+        <p className={`hidden truncate pt-1 ${vegas ? 'xl:block' : 'lg:block'}`} data-testid="about">{about.join(' · ')}</p>
+        {settings.counters && !lesson && <Clock game={game} t={t} className={`hidden pt-1 whitespace-nowrap ${vegas ? 'xl:inline' : 'lg:inline'}`} />}
         {vegas
           ? <Cash game={cash} balance={balanceOf(state)} t={t} language={language} />
           : <Score value={totalOf(state)} label={t.score} language={language} testId="score" />}
@@ -333,7 +333,8 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
           <span className="max-sm:hidden"><Key shown={shown} command="menu" /></span>
         </button>
       </header>
-      <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden">{[...about, ...(vegas && cash !== null ? [`${t.vegas.thisGame} ${dollars(cash, language)}`] : [])].join(' · ')}{settings.counters && !lesson && <> · <Clock game={game} t={t} className="whitespace-nowrap" /></>}</p>
+      {/* Vegas has two sums to show, so it needs this second line on wider screens too. */}
+      <p className={`border-b border-gold/40 bg-night/60 pt-1 text-center text-base ${vegas ? 'xl:hidden' : 'lg:hidden'}`}>{[...about, ...(vegas && cash !== null ? [`${t.vegas.thisGame} ${dollars(cash, language)}`.replaceAll(' ', '\u00a0')] : [])].join(' · ')}{settings.counters && !lesson && <> · <Clock game={game} t={t} className="whitespace-nowrap" /></>}</p>
 
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
       {doors === 'closed' ? <div className="flex-1" /> : <Table key={`${state.game} ${lesson?.at ?? ''}`} game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} />}

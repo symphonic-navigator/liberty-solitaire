@@ -73,7 +73,7 @@ export function Statistics({ game, state, t, number, language }: PageProps) {
           ))}
         </tbody>
       </table>
-      {isEmpty && <p className="mb-3 text-center">{t.noGames}</p>}
+      {isEmpty && !(tab === 'klondike' && state.vegasGames.length) && <p className="mb-3 text-center">{t.noGames}</p>}
       {(solvablePlayed > 0 || solvableWon > 0) && (
         <p className="mb-2 text-base/snug">{t.solvableOnly}: {t.played}: {number(solvablePlayed)} · {t.won}: {number(solvableWon)} · {say(t.worth, { points: say(t.points, { points: number(solvable.reduce((all, one) => all + one.worth, 0)) }) })}</p>
       )}
