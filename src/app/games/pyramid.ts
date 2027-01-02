@@ -12,7 +12,6 @@ const teach = (others: Readonly<Record<string, string>>, ...moves: string[]) => 
 
 export const pyramidKind: Kind = {
   id: 'pyramid',
-  codes: { 1: 'P' },
   name: 'Pyramid',
   version: pyramid.version,
   board: {

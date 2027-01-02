@@ -16,7 +16,6 @@ const teach = (others: Readonly<Record<string, string>>, ...moves: string[]) => 
 
 export const tripeaksKind: Kind = {
   id: 'tripeaks',
-  codes: { 1: 'T' },
   name: 'TriPeaks',
   version: tripeaks.version,
   board: {
