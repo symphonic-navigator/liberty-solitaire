@@ -10,6 +10,7 @@ const teach = (columns: readonly string[], others: Readonly<Record<string, strin
 
 export const freecellKind: Kind = {
   id: 'freecell',
+  codes: { 1: 'F' },
   name: 'FreeCell',
   version: freecell.version,
   board: {
@@ -17,6 +18,7 @@ export const freecellKind: Kind = {
     columns: COLUMNS,
     homes: HOUSES,
     upper: Object.fromEntries([...CELLS, ...HOUSES].map((pile, i) => [pile, i])),
+    upperLeftHanded: Object.fromEntries([...HOUSES, ...CELLS].map((pile, i) => [pile, i])),
   },
   modes: [1],
   risky: false,

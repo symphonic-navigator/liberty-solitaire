@@ -13,10 +13,23 @@ export interface Board {
   readonly homes: readonly string[]
   /** The place of each pile in the upper row, counted in cards from the left. */
   readonly upper: Readonly<Record<string, number>>
+  /** The same for a left-handed player: the towers on the left, all else on the right. */
+  readonly upperLeftHanded: Readonly<Record<string, number>>
+  /** The cards of the stock stick out to the left, because it lies at the right edge. */
+  readonly stockToLeft?: boolean
   /** The pile whose last three cards lie fanned out. */
   readonly fanned?: string
   /** So many cards of the stock are dealt at once, and it shows how many times that can still be done. */
   readonly stockBy?: number
+}
+
+const mirrored = new WeakMap<Board, Board>()
+/** The board as this player wants it. */
+export function handed(board: Board, leftHanded: boolean): Board {
+  if (!leftHanded) return board
+  let other = mirrored.get(board)
+  if (!other) mirrored.set(board, (other = { ...board, upper: board.upperLeftHanded, stockToLeft: true }))
+  return other
 }
 
 export type Answer = 'yes' | 'no' | 'unknown'
@@ -78,5 +91,7 @@ export interface Kind {
   oddsOf(mode: number, level: Level): number | null
   verdictOf(deal: number, mode: number): 'yes' | 'no' | null
   levelOf(deal: number, mode: number): Level
+  /** What a deal of each mode is called when it is passed on, before the dash. Never change one: links would mean other deals. */
+  readonly codes: Readonly<Record<number, string>>
   readonly lessons: readonly Lesson[]
 }

@@ -18,6 +18,7 @@ const teach = (columns: readonly string[], others: Readonly<Record<string, strin
 
 export const spiderKind: Kind = {
   id: 'spider',
+  codes: { 1: 'S1', 2: 'S2' },
   name: 'Spider',
   version: spider.version,
   board: {
@@ -25,6 +26,7 @@ export const spiderKind: Kind = {
     columns: COLUMNS,
     homes: TOWERS,
     upper: { stock: 0, ...Object.fromEntries(TOWERS.map((tower, i) => [tower, 2 + i])) },
+    upperLeftHanded: { ...Object.fromEntries(TOWERS.map((tower, i) => [tower, i])), stock: 9 },
     stockBy: COLUMNS.length,
   },
   modes: [1, 2],
