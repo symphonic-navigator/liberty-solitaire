@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
+import { CopyButton } from './CopyButton'
 import { gainOf, totalOf, type GameState } from './game'
 import { kindOf } from './games'
 import type { Jukebox } from './jukebox'
 import { say, type Texts } from './languages'
 import { drawLaunch, FIRST_IGNITION, igniteAt, launchLength } from './launch'
 import { calm } from './motion'
+import { shareText } from './names'
 import { pointsFor } from './record'
 import { Score } from './Score'
 import { Key, type Shown } from './Key'
 import type { Sounds } from './sound/player'
 
-interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; sounds: Sounds; symbols: Shown; onNext: () => void }
+interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox; sounds: Sounds; symbols: Shown; /** How long this game took. */ played: number | null; onNext: () => void }
 
 /** What a controller sends, which has no events of its own. */
 export const SKIP = 'skip-launch'
@@ -18,7 +20,7 @@ export const SKIP = 'skip-launch'
 /** The last card flies home before the posters grow. */
 const LANDING = 0.35
 
-export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Props) {
+export function Win({ state, t, language, jukebox, sounds, symbols, played, onNext }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const time = useRef(-LANDING)
   const [done, setDone] = useState(calm)
@@ -109,11 +111,14 @@ export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Pr
           <p className="mt-3 text-lg">{t[kind.board.homes.length > 4 ? 'wonTextEight' : 'wonText']}</p>
           {gain
             ? <p className="my-3 font-title text-3xl text-gold">+{points(gain)}</p>
-            : <p className="mx-auto my-3 max-w-md text-gold">{state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(kind, state.mode, state.level)) })}</p>}
+            : <p className="mx-auto my-3 max-w-md text-gold">{state.chosen ? t.winChosen : state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(kind, state.mode, state.level ?? undefined)) })}</p>}
           <div className="mb-5 flex justify-center">
             <Score value={totalOf(state, counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />
           </div>
-          <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}<Key shown={symbols} command="press" /></button>
+          <div className="flex flex-wrap justify-center gap-3">
+            <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}<Key shown={symbols} command="press" /></button>
+            <CopyButton t={t} label={t.share} text={() => shareText(t, state, played)} />
+          </div>
         </div>
       )}
     </div>

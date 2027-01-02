@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { Cursor } from './cursor'
+import { measure } from './deals/measure'
 import { Game } from './game'
 import { kindOf } from './games'
 import { Jukebox } from './jukebox'
@@ -15,6 +16,7 @@ const game = new Game({
   storage: { get: (key) => localStorage.getItem(key), set: (key, value) => localStorage.setItem(key, value) },
   nextDeal: (choice, seen) => kindOf(choice.game).pick(choice, seen, chance),
   now: () => Date.now(),
+  measure,
 }, false)
 
 const jukebox = new Jukebox(chance)
