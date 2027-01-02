@@ -117,6 +117,7 @@ const de: Texts = {
     unknownText: 'Nicht einmal unser Solver weiß, ob dieses Blatt mit beliebig vielen Durchgängen lösbar ist.',
     cashed: 'Karten im Ziel: {n}. Dieses Spiel: {cash}.',
     winAgain: 'Dieses Blatt hast du schon gespielt, daher bringt es kein Geld.',
+    winChosen: 'Dieses Blatt hast du selbst gewählt, daher bringt es kein Geld.',
     best: 'Bestes Spiel',
     average: 'Karten im Ziel, im Schnitt',
     allHome: 'Alle 52 im Ziel',

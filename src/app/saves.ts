@@ -6,7 +6,7 @@ import type { GameId, Kind } from './games/kind'
 import { isLanguage, type Language } from './languages'
 import { isSpeed, type Speed } from './motion'
 import type { GameRecord, Line, Win } from './record'
-import type { VegasGame } from './vegas'
+import { NO_VEGAS, type VegasGame, type VegasRecord } from './vegas'
 
 /** Both may throw: a browser can refuse to keep anything. */
 export interface Storage {
@@ -25,6 +25,8 @@ export interface SavedGame {
   readonly solvable: boolean
   readonly again: boolean
   readonly vegas: boolean
+  /** The player asked for this very deal. */
+  readonly chosen: boolean
   /** Milliseconds played. Null in a game that began before there was a clock. */
   readonly time: number | null
 }
@@ -68,7 +70,7 @@ const modeName = (id: GameId) => (id === 'klondike' ? 'draw' : 'mode')
 
 const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0
 const isShare = (x: unknown): x is number => typeof x === 'number' && x >= 0 && x <= 1
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
+export const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null
 const isMode = (kind: Kind, x: unknown): x is number => kind.modes.includes(x as number)
 const isMove = (x: unknown): x is Move =>
   isObject(x) && typeof x.from === 'string' && typeof x.to === 'string' && isCount(x.count)
@@ -79,7 +81,7 @@ function readWin(kind: Kind, x: unknown): Win[] {
   if (!isCount(deal) || !isMode(kind, mode) || typeof at !== 'number') return []
   return [{ deal, mode, at, ...(isLevel(level) && { level }), ...(solvable === true && { solvable }) }]
 }
-function readVegas(x: unknown): VegasGame[] {
+function readVegasGame(x: unknown): VegasGame[] {
   if (!isObject(x)) return []
   const { deal, draw, home, at } = x
   if (!isCount(deal) || !isMode(kindOf('klondike'), draw) || !isCount(home) || home > 52 || typeof at !== 'number') return []
@@ -104,9 +106,9 @@ function parse(text: string | null): unknown {
 }
 
 /** Plays a saved game again from its moves. Null if anything about it is odd. */
-function replay(kind: Kind, data: unknown): SavedGame | null {
+export function unpackGame(kind: Kind, data: unknown): SavedGame | null {
   if (!isObject(data) || data.rules !== kind.id || data.version !== kind.version) return null
-  const { [modeName(kind.id)]: mode, deal, moves, at, counted, level, solvable, again, vegas, time } = data
+  const { [modeName(kind.id)]: mode, deal, moves, at, counted, level, solvable, again, vegas, chosen, time } = data
   if (!isCount(deal) || !isMode(kind, mode) || !Array.isArray(moves) || !isCount(at) || at > moves.length) return null
   let all = begin(kind.deal(deal, mode))
   let now = all
@@ -118,11 +120,36 @@ function replay(kind: Kind, data: unknown): SavedGame | null {
   }
   return {
     deal, mode, session: { ...now, played: all.played }, counted: counted === true,
-    ...(isLevel(level) && { level }), solvable: solvable === true, again: again === true,
+    ...(isLevel(level) && { level }), solvable: solvable === true, again: again === true, chosen: chosen === true,
     vegas: kind.id === 'klondike' && vegas === true,
     time: typeof time === 'number' && time >= 0 ? time : counted === true ? null : 0,
   }
 }
+
+export function packGame({ id, version }: Kind, { session, mode, ...rest }: SavedGame) {
+  return { rules: id, version, [modeName(id)]: mode, ...rest, at: session.at, moves: session.played.map((p) => p.move) }
+}
+
+/** Null if it is no record at all. Broken lines and wins are left out. */
+export function unpackRecord(kind: Kind, data: unknown): GameRecord | null {
+  if (!isObject(data) || !Array.isArray(data.wins) || !isCount(data.played) || !isCount(data.won)) return null
+  const { played, won, wins, solvablePlayed, seen, lines, since } = data
+  return {
+    played, won, wins: wins.flatMap((win) => readWin(kind, win)),
+    solvablePlayed: isCount(solvablePlayed) ? solvablePlayed : 0,
+    lines: Array.isArray(lines) ? lines.flatMap((line) => readLine(kind, line)) : [],
+    since: isCount(since) ? since : 0,
+    seen: Array.isArray(seen) ? seen.filter(isCount) : [],
+  }
+}
+export const packRecord = (kind: Kind, record: GameRecord) => ({ ...record, wins: record.wins.map((win) => writeWin(kind, win)) })
+
+/** Null if it is no record at all. Broken games are left out. */
+export function unpackVegas(data: unknown): VegasRecord | null {
+  if (!isObject(data) || !Array.isArray(data.games)) return null
+  return { since: isCount(data.since) ? data.since : 0, games: data.games.flatMap(readVegasGame) }
+}
+export const packVegas = ({ since, games }: VegasRecord) => ({ since, games: games.map(({ mode, ...rest }) => ({ ...rest, draw: mode })) })
 
 export class Saves {
   /** True once the browser refused to keep something. */
@@ -154,7 +181,7 @@ export class Saves {
     const key = keyOf(id, 'game')
     const text = this.read(key)
     if (!text) return null
-    const game = replay(kindOf(id), parse(text))
+    const game = unpackGame(kindOf(id), parse(text))
     if (!game) this.write(key + '-broken', text)
     return game
   }
@@ -162,41 +189,31 @@ export class Saves {
   keepGame(id: GameId, game: SavedGame | null) {
     const key = keyOf(id, 'game')
     if (!game) return this.write(key, '')
-    const { session, mode, ...rest } = game
-    const moves = session.played.map((p) => p.move)
-    this.write(key, JSON.stringify({ rules: id, version: kindOf(id).version, [modeName(id)]: mode, ...rest, at: session.at, moves }))
+    this.write(key, JSON.stringify(packGame(kindOf(id), game)))
   }
 
   record(id: GameId): GameRecord | null {
-    const data = parse(this.read(keyOf(id, 'record')))
-    if (!isObject(data) || !Array.isArray(data.wins) || !isCount(data.played) || !isCount(data.won)) return null
-    const { played, won, wins, solvablePlayed, seen, lines, since } = data
-    return {
-      played, won, wins: wins.flatMap((win) => readWin(kindOf(id), win)),
-      solvablePlayed: isCount(solvablePlayed) ? solvablePlayed : 0,
-      lines: Array.isArray(lines) ? lines.flatMap((line) => readLine(kindOf(id), line)) : [],
-      since: isCount(since) ? since : 0,
-      seen: Array.isArray(seen) ? seen.filter(isCount) : [],
-    }
+    return unpackRecord(kindOf(id), parse(this.read(keyOf(id, 'record'))))
   }
 
   /** Changes the record as it is now, which another window may have written. */
   changeRecord(id: GameId, known: GameRecord, change: (record: GameRecord) => GameRecord): GameRecord {
     const next = change(this.record(id) ?? known)
-    this.write(keyOf(id, 'record'), JSON.stringify({ ...next, wins: next.wins.map((win) => writeWin(kindOf(id), win)) }))
+    this.write(keyOf(id, 'record'), JSON.stringify(packRecord(kindOf(id), next)))
     return next
   }
 
   /** All games of Vegas that have ended. */
-  vegas(): VegasGame[] {
+  vegas(): VegasRecord {
     const data = parse(this.read(VEGAS))
-    return Array.isArray(data) ? data.flatMap(readVegas) : []
+    // The first preview kept the bare list.
+    return unpackVegas(Array.isArray(data) ? { games: data } : data) ?? NO_VEGAS
   }
 
   /** As it is now: another window may have added a game. */
-  changeVegas(change: (games: readonly VegasGame[]) => readonly VegasGame[]): readonly VegasGame[] {
+  changeVegas(change: (now: VegasRecord) => VegasRecord): VegasRecord {
     const next = change(this.vegas())
-    this.write(VEGAS, JSON.stringify(next.map(({ mode, ...rest }) => ({ ...rest, draw: mode }))))
+    this.write(VEGAS, JSON.stringify(packVegas(next)))
     return next
   }
 

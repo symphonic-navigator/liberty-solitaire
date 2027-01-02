@@ -118,7 +118,7 @@ test('the menu by controller: level, language, volume, and back', async ({ page 
   await go(/^Hard/, BUTTONS.right)
   await tap(page, BUTTONS.press)
   await expect(page.getByTestId('odds')).toHaveText('1 in 5 can’t be won')
-  await go('Comfort', BUTTONS.down)
+  await go('Deal number', BUTTONS.down)
   await go('Sound and language', BUTTONS.right)
   await tap(page, BUTTONS.press)
   await go('English', BUTTONS.down)

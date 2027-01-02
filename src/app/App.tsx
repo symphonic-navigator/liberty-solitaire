@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { canRedo, canUndo, type Session } from '../engine/session'
+import { clearAddress, readAddress } from './address'
+import { codeOf, isSame, type DealCode } from './codes'
 import { Controllers, type Command, type Pad } from './controllers'
 import { Clock } from './Clock'
 import type { Cursor, Direction } from './cursor'
 import { Dialog } from './Dialog'
 import { Doors, type DoorState } from './Doors'
-import { isSlider, moveFocus, pressFocused } from './focus'
+import { isSlider, isWriting, moveFocus, pressFocused } from './focus'
 import { homeOf } from '../rules/klondike/vegas'
 import { balanceOf, cashNow, gainOf, passNow, totalOf, type Game } from './game'
 import { kindOf } from './games'
@@ -15,7 +17,7 @@ import { Key, type Shown } from './Key'
 import { pickLanguage, say, texts } from './languages'
 import { Menu } from './menu/Menu'
 import { setSpeed } from './motion'
-import { modeName, oddsText } from './names'
+import { gameName, modeName, oddsText } from './names'
 import { Cash, dollars, Score } from './Score'
 import { Seat } from './seat'
 import type { Sounds } from './sound/player'
@@ -72,27 +74,58 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const cash = state.again ? null : cashNow(state)
   const inHand = { n: vegas ? homeOf(session.table) : 0, cash: dollars(cash ?? 0, language) }
   // The odds belong to the list. A deal from before the list has none.
-  const isListed = useMemo(() => !!kind.verdictOf(deal, mode), [kind, deal, mode])
+  const isListed = useMemo(() => !state.again && !!kind.verdictOf(deal, mode), [kind, deal, mode, state.again])
   const about = lesson
     ? [kind.name, t.howTo, say(t.lessonOf, { n: lesson.at + 1, all: kind.lessons.length })]
     : vegas
       ? [t.vegas.name, modeName(t, kind, mode), say(t.vegas.pass, passNow(state)), ...(state.again ? [t.vegas.noMoney] : [])]
-      : [t.levels[level], gain ? number(gain) : t.noPoints]
+      : [...(level ? [t.levels[level]] : []), gain ? number(gain) : t.noPoints]
   if (!lesson && state.game !== 'klondike') about.unshift(kind.name)
+  if (!lesson && state.chosen) about.push(t.chosen)
   // The odds are counted for endless passes, so in Vegas they would be wrong.
-  if (!lesson && !vegas && (state.solvable || (!state.again && isListed))) about.push(oddsText(t, kind, mode, level, state.solvable))
+  else if (!lesson && !vegas && level && (state.solvable || (!state.again && isListed))) about.push(oddsText(t, kind, mode, level, state.solvable))
+
+  // A deal that the player asked for, by its number or a link, while something stands in its way.
+  const [wanted, setWanted] = useState<{ code: DealCode; from: GameId } | null>(null)
+  /** Cards on the table: the deal that was asked for, or any. */
+  const dealNext = () => {
+    if (wanted) game.playDeal(wanted.code)
+    else game.newDeal()
+    setWanted(null)
+  }
+  const ask = (code: DealCode) => {
+    const from = game.state.game
+    setOpen(null)
+    if (game.state.lesson) game.stopTeaching()
+    game.switchTo(code.game)
+    const { state } = game
+    const isThere = (state.phase === 'playing' || state.phase === 'resolving') && isSame(state, code)
+    if (!isThere) {
+      if (game.isRunning() || state.phase === 'won') setWanted({ code, from })
+      if (state.phase === 'won') return setDoors('closing')
+      if (game.isRunning()) return setOpen('leave')
+      game.playDeal(code)
+    }
+    offer(code.game)
+  }
+  /** "Keep playing": everything is as it was before the question. */
+  const stay = () => {
+    setOpen(null)
+    if (wanted) game.switchTo(wanted.from)
+    setWanted(null)
+  }
 
   const newGame = () => {
     if (lesson) return game.stopTeaching()
     if (phase === 'won') setDoors('closing')
     else if (phase !== 'over' && session.played.length > 0) return state.lost ? game.giveUp() : setOpen('leave')
-    else game.newDeal()
+    else dealNext()
   }
   const arrive = () => {
     if (doors === 'opening') return setDoors('open')
     if (elsewhere) return setDoors('closed')
     jukebox.land()
-    game.newDeal()
+    dealNext()
     setDoors('opening')
   }
   /** `firmly` also when another window plays. A controller reaches every window, so it may not do that. */
@@ -103,6 +136,8 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     play()
     jukebox.land()
     game.wake()
+    // Dealt before the player's eyes, if nothing stands in its way. Otherwise it is asked about once the doors are open.
+    if (invited && !game.isRunning(invited.game)) game.playDeal(invited)
     setElsewhere(false)
     setDoors('opening')
   }
@@ -121,6 +156,9 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const choose = (id: GameId) => {
     setOpen(null)
     game.switchTo(id)
+    offer(id)
+  }
+  const offer = (id: GameId) => {
     const { settings } = game.state
     // Whoever finds this game knows Klondike, as likely as not.
     if (id !== 'klondike' && !settings.taught && kindOf(id).lessons.length) setOpen('offer')
@@ -131,6 +169,25 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     game.change({ taught: true })
     if (yes) game.teach()
   }
+  // What a link asks for. It waits for the doors.
+  const [invited, setInvited] = useState(readAddress)
+  useEffect(() => {
+    const look = () => {
+      const code = readAddress()
+      if (!code) return
+      clearAddress()
+      setInvited(code)
+    }
+    look()
+    addEventListener('hashchange', look)
+    return () => removeEventListener('hashchange', look)
+  }, [])
+  useEffect(() => {
+    if (!invited || doors !== 'open') return
+    setInvited(null)
+    ask(invited)
+  }, [invited, doors])
+
   const toggleMusic = () => game.change({ music: !settings.music })
 
   useEffect(() => jukebox.set(settings.music, settings.volume), [settings.music, settings.volume])
@@ -189,6 +246,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
         // Enter, Space, Tab and Esc mean there what they mean everywhere.
         const checks = e.key === 'Enter' && document.activeElement instanceof HTMLInputElement && !isSlider(document.activeElement)
         if (!arrow && !checks) return
+        if (isWriting(document.activeElement) && (checks || arrow === 'left' || arrow === 'right' || document.activeElement instanceof HTMLTextAreaElement)) return
         e.preventDefault()
         setShown('keys')
         return arrow ? moveFocus(box, arrow, true) : pressFocused(box, true)
@@ -396,17 +454,17 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
         </div>
       )}
 
-      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} sounds={sounds} symbols={shown} onNext={newGame} />}
+      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} sounds={sounds} symbols={shown} played={game.time} onNext={newGame} />}
 
-      <Doors state={doors} t={t} sounds={sounds} symbols={shown} elsewhere={elsewhere} onEnter={() => void enter(true)} onArrive={arrive} />
+      <Doors state={doors} t={t} sounds={sounds} symbols={shown} elsewhere={elsewhere} invited={invited ? say(t.invited, { game: gameName(t, invited), code: codeOf(invited) }) : ''} onEnter={() => void enter(true)} onArrive={arrive} />
 
       {open === 'leave' && (
-        <Dialog title={t.leaveTitle} onClose={close}>
+        <Dialog title={t.leaveTitle} onClose={stay}>
           {vegas && !state.again && <p className="mb-2 text-gold">{say(t.vegas.leaveText, inHand)}</p>}
           <p className="mb-6">{t.leaveText}</p>
           <div className="flex flex-wrap gap-3">
             <button className="button chosen" onClick={() => { close(); game.giveUp() }}>{t.newGame}</button>
-            <button className="button" onClick={close}>{t.leaveNo}</button>
+            <button className="button" onClick={stay}>{t.leaveNo}</button>
           </div>
         </Dialog>
       )}
@@ -428,13 +486,13 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
           <p className="mb-6" role="status">{vegas && truth !== 'looking' ? t.vegas[`${truth}Text`] : t[`${truth}Text`]}</p>
           <div className="flex flex-wrap gap-3">
             <button className="button chosen" autoFocus onClick={newGame}>{t.newGame}</button>
-            {truth !== 'no' && <button className="button" onClick={() => game.tryAgain()}>{t.tryAgain} ({vegas ? t.vegas.noMoney : t.noPoints})</button>}
+            {truth !== 'no' && <button className="button" onClick={() => { setWanted(null); game.tryAgain() }}>{t.tryAgain} ({vegas ? t.vegas.noMoney : t.noPoints})</button>}
           </div>
         </Dialog>
       )}
 
       {open === 'menu' && (
-        <Menu game={game} state={state} t={t} sounds={sounds} language={language} number={number} onClose={close} onNew={() => { close(); newGame() }} onChoose={choose} />
+        <Menu game={game} state={state} t={t} sounds={sounds} language={language} number={number} symbols={shown} onPlay={ask} onClose={close} onNew={() => { close(); newGame() }} onChoose={choose} />
       )}
 
       {/* What only a screen reader says. The space makes it speak when the same thing happens twice. */}
