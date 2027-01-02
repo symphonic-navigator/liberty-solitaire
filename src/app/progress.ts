@@ -2,7 +2,7 @@
 import { KINDS, isGame } from './games'
 import type { GameId, Kind } from './games/kind'
 import { scoreOf, type GameRecord, type Line, type Win } from './record'
-import { isObject, packGame, packRecord, packVegas, unpackGame, unpackRecord, unpackVegas, type SavedGame } from './saves'
+import { isObject, marksIn, packGame, packRecord, packVegas, unpackGame, unpackRecord, unpackVegas, type Marks, type SavedGame } from './saves'
 import { NO_VEGAS, type VegasRecord } from './vegas'
 
 const FORMAT = 'liberty-solitaire'
@@ -15,13 +15,15 @@ export interface Progress {
   /** Games that were not finished. */
   readonly games: Partial<Readonly<Record<GameId, SavedGame>>>
   readonly vegas: VegasRecord
+  /** The daily challenges done. */
+  readonly marks: Marks
 }
 
 /** Other parts may add fields of their own beside these: whoever doesn't know a field leaves it alone. */
-export function writeProgress({ savedAt, records, games, vegas }: Progress): string {
+export function writeProgress({ savedAt, records, games, vegas, marks }: Progress): string {
   const each = <T>(values: Partial<Record<GameId, T>>, pack: (kind: Kind, value: T) => object) =>
     Object.fromEntries(KINDS.flatMap((kind) => (values[kind.id] ? [[kind.id, pack(kind, values[kind.id]!)]] : [])))
-  return JSON.stringify({ format: FORMAT, version: VERSION, savedAt, records: each(records, packRecord), games: each(games, packGame), vegas: packVegas(vegas) })
+  return JSON.stringify({ format: FORMAT, version: VERSION, savedAt, records: each(records, packRecord), games: each(games, packGame), vegas: packVegas(vegas), marks })
 }
 
 /** All or nothing: a file that is damaged anywhere is refused as a whole. */
@@ -56,10 +58,10 @@ export function readProgress(text: string): Progress | 'bad' | 'newer' {
     if (!known) return 'bad'
     read.games[kind.id] = known
   }
-  // Files from before there was Vegas have nothing about it.
+  // Files from before there was Vegas have nothing about it, and the same goes for challenges.
   const vegas = data.vegas === undefined ? NO_VEGAS : unpackVegas(data.vegas)
   if (!vegas || (isObject(data.vegas) && Array.isArray(data.vegas.games) && data.vegas.games.length !== vegas.games.length)) return 'bad'
-  return { savedAt, ...read, vegas }
+  return { savedAt, ...read, vegas, marks: marksIn(data.marks) }
 }
 
 const keyOf = ({ mode, deal, at }: Win | Line) => `${mode}:${deal}:${at}`

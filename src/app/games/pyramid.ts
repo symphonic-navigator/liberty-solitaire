@@ -38,6 +38,11 @@ export const pyramidKind: Kind = {
   steps: (table, move) => pyramid.steps(table, move),
   legalMoves: (table) => pyramid.legalMoves(table),
   isWon: pyramid.isWon,
+  // The lowest rows.
+  part: (table, n) => ({
+    done: Array.from({ length: n }, (_, i) => ROWS - 1 - i).filter((row) => SEATS.every((seat, i) => seat.row !== row || !table[PYRAMID[i]!]!.length)).length,
+    all: n,
+  }),
   canTake: (table, pile, count) => count === 1 && pyramid.legalMoves(table).some((move) => move.from === pile && move.to !== 'stock'),
   stockMove: (table) => pyramid.stockMove(table),
   turnsLeft,

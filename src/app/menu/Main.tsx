@@ -13,20 +13,22 @@ import type { PageId, PageProps } from './Menu'
 interface Props extends PageProps {
   onPage: (page: PageId) => void
   onNew: () => void
+  onCalendar: () => void
   onChoose: (game: GameId) => void
 }
 
 /** What is needed most, and the way to everything else. */
-export function Main({ game, state, t, number, language, pages, from, onClose, onPage, onNew, onChoose }: Props) {
+export function Main({ game, state, t, number, language, pages, from, onClose, onPage, onNew, onCalendar, onChoose }: Props) {
   const { settings, session, phase } = state
   const kind = kindOf(state.game)
   const canStartOver = !state.lesson && phase === 'playing' && canUndo(session)
   return (
     <>
       <div className="mb-2 grid grid-cols-2 gap-2">
-        <button className="button px-1!" onClick={onNew}>{t.newGame}</button>
+        <button className="button px-1!" onClick={onNew}>{state.challenge ? t.challenges.leave : t.newGame}</button>
         <button className="button px-1! text-base/tight" disabled={!canStartOver} onClick={() => { onClose(); game.startOver() }}>{t.startOver}</button>
       </div>
+      <button className="button mb-2 w-full" onClick={onCalendar}>{t.challenges.title}</button>
       <Choice name={t.game} across={3} value={state.game} onChoose={onChoose} options={KINDS.map(({ id, name }) => ({ value: id, text: name }))} />
       <h3 className="mt-5 mb-2 font-semibold">{t.nextDeal}</h3>
       {kind.modes.length > 1 && (

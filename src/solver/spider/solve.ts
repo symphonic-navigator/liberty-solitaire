@@ -5,7 +5,7 @@ import { after, dealt, letters, movesFrom, nameOf, positionOf, runOf, worth, typ
 /** "no" is never said about a whole deal: nobody can look through all of them. */
 export type Solution = { readonly answer: 'yes'; readonly moves: Move[] } | { readonly answer: 'no' | 'unknown' }
 
-interface Node { readonly at: Position; readonly worth: number; readonly step: Step | null; readonly before: Node | null }
+export interface Node { readonly at: Position; readonly worth: number; readonly step: Step | null; readonly before: Node | null }
 
 const nodeOf = (at: Position, step: Step | null, before: Node | null, mood = 0): Node => ({ at, worth: worth(at) + mood, step, before })
 const better = (a: Node, b: Node) => b.worth - a.worth
@@ -116,7 +116,7 @@ export function* searchWin(table: Table, most: number): Generator<void, Solution
 }
 
 /** The way to a position as moves of the game. The rules check every one of them. */
-function asMoves(start: Table, end: Node): Move[] {
+export function asMoves(start: Table, end: Node): Move[] {
   const path: Step[] = []
   for (let node: Node | null = end; node?.step; node = node.before) path.push(node.step)
   let table = start

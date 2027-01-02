@@ -37,6 +37,7 @@ export const tripeaksKind: Kind = {
   steps: (table, move) => tripeaks.steps(table, move),
   legalMoves: (table) => tripeaks.legalMoves(table),
   isWon: tripeaks.isWon,
+  part: (table, n) => ({ done: PEAKS.slice(0, TIPS).filter((pile) => !table[pile]!.length).length, all: n }),
   canTake: (table, pile, count) => pile !== 'stock' && !!tripeaks.steps(table, { from: pile, to: 'waste', count }),
   stockMove: (table) => tripeaks.stockMove(table),
   turnsLeft: () => 0,

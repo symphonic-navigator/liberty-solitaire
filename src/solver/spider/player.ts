@@ -2,7 +2,7 @@ import { randomSource } from '../../engine/random'
 import type { Move, Table } from '../../engine/table'
 import { COLUMNS, type Houses } from '../../rules/spider/rules'
 import { after, letters, movesFrom, positionOf, worth } from './position'
-import { follow } from './solve'
+import { asMoves, follow, type Node } from './solve'
 
 /** How far the player strays from what looks best. */
 const MOOD = 10
@@ -14,17 +14,20 @@ const GAMES = { 1: 100, 2: 60 }
  * How many of its games with this deal a simple player wins, from 0 to 1. Always the same for the same deal. The player
  * judges by the face-up cards alone, and meets a covered one only when it turns over.
  */
-export function easeOf(table: Table, houses: Houses, seed: number): number {
+export const easeOf = (table: Table, houses: Houses, seed: number): number => endsOf(table, houses, seed).length / GAMES[houses]
+
+/** The games that the simple player wins, as moves. */
+export const winsOf = (table: Table, houses: Houses, seed: number): Move[][] => endsOf(table, houses, seed).map((end) => asMoves(table, end))
+
+function endsOf(table: Table, houses: Houses, seed: number): Node[] {
   const next = randomSource(seed)
   const mood = () => (next() / 2 ** 32) * MOOD
-  let won = 0
-  for (let i = 0; i < GAMES[houses]; i++) {
+  return Array.from({ length: GAMES[houses] }, () => {
     const game = follow(table, { width: WAYS[houses], most: Infinity, mood })
     let step = game.next()
     while (!step.done) step = game.next()
-    if (step.value) won++
-  }
-  return won / GAMES[houses]
+    return step.value
+  }).filter((end) => end !== null)
 }
 
 /**

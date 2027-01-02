@@ -36,6 +36,7 @@ export const spiderKind: Kind = {
   steps: (table, move) => spider.steps(table, move),
   legalMoves: (table) => spider.legalMoves(table),
   isWon: spider.isWon,
+  part: (table, n) => ({ done: TOWERS.filter((tower) => table[tower]!.length).length, all: n }),
   canTake: (table, pile, count) => COLUMNS.includes(pile) && count <= runOf(table[pile]!),
   stockMove: (table) => spider.stockMove(table),
   quickMove(table, pile, count) {

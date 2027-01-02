@@ -15,7 +15,7 @@ const VEGAS: Readonly<Record<number, string>> = { 1: 'V1', 3: 'V3' }
 /** As many as there are different shuffles. */
 export const LAST_DEAL = 2 ** 32 - 1
 /** Always this address, because nobody can count on an artifact to see what follows the "#". */
-const HOME = 'https://symphonic-navigator.github.io/liberty-solitaire/'
+export const HOME = 'https://symphonic-navigator.github.io/liberty-solitaire/'
 
 export const prefixOf = ({ game, mode, vegas }: Omit<DealCode, 'deal'>) => (vegas ? VEGAS : kindOf(game).codes)[mode]!
 export const codeOf = ({ game, mode, deal, vegas }: DealCode) => `${prefixOf({ game, mode, vegas })}-${deal}`

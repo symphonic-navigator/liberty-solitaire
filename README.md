@@ -11,7 +11,7 @@ king. Win, and the four towers lift off.
 
 ## State
 
-Five games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, **Spider** with one or two houses, **Pyramid**
+Five games and a calendar of daily challenges: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, **Spider** with one or two houses, **Pyramid**
 and **TriPeaks**. Each has a short tutorial, which all but Klondike offer at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
 Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
@@ -48,7 +48,9 @@ There are 9,000 deals each for FreeCell and TriPeaks and 6,000 for Spider. Their
 deals measured.
 
 `pnpm rate` makes Klondike's list anew, `pnpm rate:more` with `freecell`, `spider`, `pyramid` or `tripeaks` the others, with the same
-result every time. Klondike takes about half an hour on four cores.
+result every time. Klondike takes about half an hour on four cores. `pnpm challenges klondike` makes the list of its daily
+challenges, and likewise for the others. A list that has been published is only ever added to at its end, or a day would no longer be the
+same for everybody.
 
 ## Vegas
 
@@ -68,6 +70,15 @@ hand, switch on high contrast, and show time and moves. High contrast and reduce
 After each move the game puts into words what happened, and T reads the whole table. That is meant for screen readers, but nobody has
 tried it with a real one yet. If you do, please tell us how it went.
 
+## Challenges
+
+Every day has one challenge per game, and the calendar in the menu holds them all, from 1 January 2027 on. Some ask for a win, some for a win
+in few moves, some only for part of the way, such as all four fives at home. A solver has met each of them, so each can be met.
+
+Days don't run out. Play today's, last month's, or none at all: no streak breaks, and nothing reminds you. A challenge done gets a mark in
+the calendar, no points. Everybody has the same ones, so a day can be passed on as a link, such as
+[#2027-01-02](https://symphonic-navigator.github.io/liberty-solitaire/#2027-01-02).
+
 ## Statistics
 
 For each game, mode and level: played, won, best time, fewest moves, and the longest row of wins. Deals that could not be won are counted
@@ -83,6 +94,8 @@ Every deal has a code, which you can type in, or pass on as a link:
 | `V1-20417`, `V3-20417` | Klondike by Vegas rules, with the same cards as `K1` and `K3` |
 | `F-20417` | FreeCell |
 | `S1-20417`, `S2-20417` | Spider, one or two houses |
+| `P-20417` | Pyramid |
+| `T-20417` | TriPeaks |
 
 [#K3-20417](https://symphonic-navigator.github.io/liberty-solitaire/#K3-20417) opens that deal. The number goes from 1 to 4,294,967,295 and
 always means the same cards. A deal that you choose brings no points and no Vegas money, and nobody has checked whether it can be won.
@@ -151,6 +164,7 @@ pnpm e2e          # plays the built game in a browser
 | `src/app/games` | one description per game: where its piles lie, its rules, solver, levels and tutorial |
 | `src/app/menu` | the pages of the menu |
 | `src/app/deals` | the lists of deals |
+| `src/app/challenges` | the daily challenges: goals, calendar days and lists |
 | `tools` | makes the lists of deals |
 
 Another language is one more file in `src/app/languages`. Another game is a set of rules, a solver, a list of deals and a description in

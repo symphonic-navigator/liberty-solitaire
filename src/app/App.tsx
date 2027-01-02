@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { canRedo, canUndo, type Session } from '../engine/session'
 import { clearAddress, readAddress } from './address'
+import { Challenges, dayText, goalText } from './Challenges'
+import { dayOf, isDay, isOpen, type Day } from './challenges/days'
 import { codeOf, isSame, type DealCode } from './codes'
 import { Controllers, type Command, type Pad } from './controllers'
 import { Clock } from './Clock'
@@ -9,7 +11,7 @@ import { Dialog } from './Dialog'
 import { Doors, type DoorState } from './Doors'
 import { isSlider, isWriting, moveFocus, pressFocused } from './focus'
 import { homeOf } from '../rules/klondike/vegas'
-import { balanceOf, cashNow, gainOf, passNow, totalOf, type Game } from './game'
+import { balanceOf, cashNow, gainOf, passNow, totalOf, type Game, type GameState } from './game'
 import { kindOf } from './games'
 import type { GameId } from './games/kind'
 import type { Jukebox } from './jukebox'
@@ -67,11 +69,11 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const [shown, setShown] = useState<Shown>(null)
   const [holding, setHolding] = useState(false)
   const [elsewhere, setElsewhere] = useState(false)
-  const [open, setOpen] = useState<'menu' | 'leave' | 'offer' | null>(null)
+  const [open, setOpen] = useState<'menu' | 'leave' | 'offer' | { readonly day: Day } | null>(null)
   const [warned, setWarned] = useState(false)
   const [doors, setDoors] = useState<DoorState>('closed')
   const [quiet, setQuiet] = useState(false) // the message about a lost game was put away
-  const { session, phase, settings, deal, mode, level, truth, lesson } = state
+  const { session, phase, settings, deal, mode, level, truth, lesson, challenge } = state
   const kind = kindOf(state.game)
   const language = settings.language ?? pickLanguage(navigator.languages)
   const t = texts[language]
@@ -91,16 +93,23 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const isListed = useMemo(() => !state.again && !!kind.verdictOf(deal, mode), [kind, deal, mode, state.again])
   const about = lesson
     ? [kind.name, t.howTo, say(t.lessonOf, { n: lesson.at + 1, all: kind.lessons.length })]
-    : vegas
-      ? [t.vegas.name, modeName(t, kind, mode), say(t.vegas.pass, passNow(state)), ...(state.again ? [t.vegas.noMoney] : [])]
-      : [...(level ? [t.levels[level]] : []), gain ? number(gain) : t.noPoints]
-  if (!lesson && state.game !== 'klondike') about.unshift(kind.name)
+    : challenge
+      ? [dayText(challenge.day, language), ...(level ? [t.levels[level]] : []), goalText(t, state.game, challenge.goal)]
+      : vegas
+        ? [t.vegas.name, modeName(t, kind, mode), say(t.vegas.pass, passNow(state)), ...(state.again ? [t.vegas.noMoney] : [])]
+        : [...(level ? [t.levels[level]] : []), gain ? number(gain) : t.noPoints]
+  if (challenge && !lesson) {
+    const { done, all, over } = challenge.progress
+    if (over) about.push(say(t.challenges.over, { n: done - all }))
+    else if (challenge.goal.kind !== 'win') about.push(say(t.challenges.count, { done, all }))
+  }
+  if (!lesson && (challenge || state.game !== 'klondike')) about.unshift(kind.name)
   if (!lesson && state.chosen) about.push(t.chosen)
   // The odds are counted for endless passes, so in Vegas they would be wrong.
-  else if (!lesson && !vegas && level && (state.solvable || (!state.again && isListed))) about.push(oddsText(t, kind, mode, level, state.solvable))
+  else if (!lesson && !challenge && !vegas && level && (state.solvable || (!state.again && isListed))) about.push(oddsText(t, kind, mode, level, state.solvable))
 
   // A deal that the player asked for, by its number or a link, while something stands in its way.
-  const [wanted, setWanted] = useState<{ code: DealCode; from: GameId } | null>(null)
+  const [wanted, setWanted] = useState<{ code: DealCode; from: GameId; behind: GameState['challenge'] } | null>(null)
   /** Cards on the table: the deal that was asked for, or any. */
   const dealNext = () => {
     if (wanted) game.playDeal(wanted.code)
@@ -108,14 +117,14 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     setWanted(null)
   }
   const ask = (code: DealCode) => {
-    const from = game.state.game
+    const { game: from, challenge: behind } = game.state
     setOpen(null)
     if (game.state.lesson) game.stopTeaching()
     game.switchTo(code.game)
     const { state } = game
     const isThere = (state.phase === 'playing' || state.phase === 'resolving') && isSame(state, code)
     if (!isThere) {
-      if (game.isRunning() || state.phase === 'won') setWanted({ code, from })
+      if (game.isRunning() || state.phase === 'won') setWanted({ code, from, behind })
       if (state.phase === 'won') return setDoors('closing')
       if (game.isRunning()) return setOpen('leave')
       game.playDeal(code)
@@ -125,15 +134,28 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   /** "Keep playing": everything is as it was before the question. */
   const stay = () => {
     setOpen(null)
-    if (wanted) game.switchTo(wanted.from)
+    if (wanted?.behind) game.startChallenge(wanted.behind.day, wanted.from)
+    else if (wanted) game.switchTo(wanted.from)
     setWanted(null)
   }
 
   const newGame = () => {
     if (lesson) return game.stopTeaching()
+    if (challenge) return openCalendar()
     if (phase === 'won') setDoors('closing')
     else if (phase !== 'over' && session.played.length > 0) return state.lost ? game.giveUp() : setOpen('leave')
     else dealNext()
+  }
+  /** The calendar, at the day that lies on the table or else today. After a win there is nothing to go back to but the game that waits. */
+  const openCalendar = (wish?: Day) => {
+    const today = dayOf(new Date())
+    const day = wish && isOpen(wish, today) ? wish : challenge?.day ?? today
+    if (challenge && phase === 'won') leaveChallenge()
+    setOpen({ day })
+  }
+  const leaveChallenge = () => {
+    if (phase === 'won') jukebox.land()
+    game.stopChallenge()
   }
   const arrive = () => {
     if (doors === 'opening') return setDoors('open')
@@ -151,7 +173,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     jukebox.land()
     game.wake()
     // Dealt before the player's eyes, if nothing stands in its way. Otherwise it is asked about once the doors are open.
-    if (invited && !game.isRunning(invited.game)) game.playDeal(invited)
+    if (invited && !isDay(invited) && !game.isRunning(invited.game)) game.playDeal(invited)
     setElsewhere(false)
     setDoors('opening')
   }
@@ -199,7 +221,9 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   useEffect(() => {
     if (!invited || doors !== 'open') return
     setInvited(null)
-    ask(invited)
+    if (!isDay(invited)) ask(invited)
+    // A day still to come leads to today.
+    else openCalendar(invited)
   }, [invited, doors])
 
   const toggleMusic = () => game.change({ music: !settings.music })
@@ -236,7 +260,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
       removeEventListener('pagehide', leave)
     }
   }, [])
-  const runs = doors === 'open' && !open && !hidden
+  const runs = doors === 'open' && !open && !challenge?.sign && !hidden
   useEffect(() => {
     if (!runs) return
     game.wakeClock()
@@ -410,7 +434,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
       <p className={`border-b border-gold/40 bg-night/60 pt-1 text-center text-base ${vegas ? 'xl:hidden' : 'lg:hidden'} upright:text-sm/6 sideways:hidden!`}>{[...about, ...(vegas && cash !== null ? [`${t.vegas.thisGame} ${dollars(cash, language)}`.replaceAll(' ', '\u00a0')] : [])].join(' · ')}{settings.counters && !lesson && <> · <Clock game={game} t={t} className="whitespace-nowrap" /></>}</p>
 
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
-      {doors === 'closed' ? <div className="flex-1" /> : <Table key={`${state.game} ${lesson?.at ?? ''}`} game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} view={view} />}
+      {doors === 'closed' ? <div className="flex-1" /> : <Table key={`${state.game} ${lesson?.at ?? ''} ${challenge?.day ?? ''}`} game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} view={view} />}
 
       <footer inert={shut} className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 sm:px-4 upright:grid-cols-[1fr_auto] upright:px-2 sideways:flex sideways:h-full sideways:w-23 sideways:flex-col sideways:items-stretch sideways:px-1 sideways:py-2" onMouseDown={keepFocus}>
         <div className="flex gap-2 sideways:mb-auto sideways:flex-wrap sideways:gap-1.5 upright:gap-1.5">
@@ -430,7 +454,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
           </p>
         ) : <span className="phone:hidden" />}
         {/* On an upright phone there is room for one of the two. The other one is in the menu as well. */}
-        <button className={`button justify-self-end px-3! sm:px-4.5! sideways:px-1! sideways:leading-tight ${state.offer || phase === 'resolving' ? 'upright:hidden' : ''}`} onClick={newGame}>{t.newGame}<Key shown={shown} command="new" /></button>
+        <button className={`button justify-self-end px-3! sm:px-4.5! sideways:px-1! sideways:leading-tight ${state.offer || phase === 'resolving' ? 'upright:hidden' : ''} ${challenge ? 'sideways:text-sm' : ''}`} onClick={newGame}>{challenge && !lesson ? t.challenges.calendar : t.newGame}<Key shown={shown} command="new" /></button>
       </footer>
 
       {state.cannotSave && !warned && (
@@ -470,9 +494,27 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
         </div>
       )}
 
-      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} sounds={sounds} symbols={shown} played={game.time} onNext={newGame} />}
+      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} sounds={sounds} symbols={shown} played={game.time} onNext={newGame} onAgain={() => { jukebox.land(); game.tryAgain() }} />}
 
-      <Doors state={doors} t={t} sounds={sounds} symbols={shown} elsewhere={elsewhere} invited={invited ? say(t.invited, { game: gameName(t, invited), code: codeOf(invited) }) : ''} onEnter={() => void enter(true)} onArrive={arrive} />
+      <Doors state={doors} t={t} sounds={sounds} symbols={shown} elsewhere={elsewhere} invited={isDay(invited) ? say(t.challenges.invited, { day: dayText(invited, language) }) : invited ? say(t.invited, { game: gameName(t, invited), code: codeOf(invited) }) : ''} onEnter={() => void enter(true)} onArrive={arrive} />
+
+      {open && typeof open === 'object' && (
+        <Challenges
+          state={state} t={t} language={language} first={open.day} onClose={close}
+          onPlay={(day, id) => { close(); game.startChallenge(day, id) }}
+        />
+      )}
+
+      {challenge?.sign && !open && (
+        <Dialog title={t.challenges.doneTitle} onClose={() => game.closeSign()}>
+          <p className="mb-1 text-lg">{goalText(t, state.game, challenge.goal)}</p>
+          <p className="mb-6">{t.challenges.doneText}</p>
+          <div className="flex flex-wrap gap-3">
+            <button className="button chosen" autoFocus onClick={() => { game.closeSign(); openCalendar() }}>{t.challenges.back}</button>
+            <button className="button" onClick={() => game.closeSign()}>{t.challenges.playOn}</button>
+          </div>
+        </Dialog>
+      )}
 
       {open === 'leave' && (
         <Dialog title={t.leaveTitle} onClose={stay}>
@@ -508,7 +550,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
       )}
 
       {open === 'menu' && (
-        <Menu about={view === 'sideways' ? about.join(' · ') : undefined} game={game} state={state} t={t} sounds={sounds} language={language} number={number} symbols={shown} onPlay={ask} onClose={close} onNew={() => { close(); newGame() }} onChoose={choose} />
+        <Menu about={view === 'sideways' ? about.join(' · ') : undefined} game={game} state={state} t={t} sounds={sounds} language={language} number={number} symbols={shown} onPlay={ask} onClose={close} onNew={() => { close(); if (challenge) leaveChallenge(); else newGame() }} onCalendar={() => openCalendar()} onChoose={choose} />
       )}
 
       {/* What only a screen reader says. The space makes it speak when the same thing happens twice. */}

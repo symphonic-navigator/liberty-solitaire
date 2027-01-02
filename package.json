@@ -15,6 +15,7 @@
     "lint": "oxlint --deny-warnings src tests tools",
     "rate": "vite build --ssr tools/rate-deals.ts --outDir node_modules/.rate --emptyOutDir && node node_modules/.rate/rate-deals.js",
     "rate:more": "vite build --ssr tools/rate-more.ts --outDir node_modules/.rate-more --emptyOutDir && node node_modules/.rate-more/rate-more.js",
+    "challenges": "vite build --ssr tools/make-challenges.ts --outDir node_modules/.challenges --emptyOutDir && node node_modules/.challenges/make-challenges.js",
     "check": "pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {

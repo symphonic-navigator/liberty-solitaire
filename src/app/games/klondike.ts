@@ -44,6 +44,7 @@ export const klondikeKind: Kind = {
   steps: (table, move, mode) => klondike.steps(table, move, options(mode)),
   legalMoves: (table, mode) => klondike.legalMoves(table, options(mode)),
   isWon: klondike.isWon,
+  part: (table, n) => ({ done: HOUSES.filter((house) => table[house]!.length >= n).length, all: HOUSES.length }),
   // Only the top card, except in a column, where a run may come along.
   canTake: (table, pile, count) => pile !== 'stock' && (count === 1 || isColumn(pile)) && table[pile]!.slice(-count).every((c) => c.faceUp),
   stockMove: (table, mode) => klondike.drawMove(table, options(mode)),

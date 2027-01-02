@@ -41,6 +41,7 @@ export function Statistics({ game, state, t, number, language }: PageProps) {
   const solvable = records.map(({ kind, record }) => solvableOf(kind, record.wins.filter((win) => win.at >= record.since)))
   const solvablePlayed = sum(({ record }) => solvablePlayedOf(record))
   const solvableWon = solvable.reduce((all, one) => all + one.won, 0)
+  const done = kinds.reduce((all, { id }) => all + (state.marks[id]?.length ?? 0), 0)
   const isEmpty = !old.played && !old.won && !solvablePlayed && !solvableWon && records.every(({ record }) => !record.lines.length)
 
   if (asks) {
@@ -80,6 +81,7 @@ export function Statistics({ game, state, t, number, language }: PageProps) {
       {(solvablePlayed > 0 || solvableWon > 0) && (
         <p className="mb-2 text-base/snug">{t.solvableOnly}: {t.played}: {number(solvablePlayed)} · {t.won}: {number(solvableWon)} · {say(t.worth, { points: say(t.points, { points: number(solvable.reduce((all, one) => all + one.worth, 0)) }) })}</p>
       )}
+      {done > 0 && <p className="mb-2 text-base/snug">{say(t.challenges.number, { n: number(done) })}</p>}
       {(old.played > 0 || old.won > 0) && <p className="mb-2 text-base/snug">{say(t.before, { played: number(old.played), won: number(old.won) })}</p>}
       {tab !== 'all' && !isEmpty && <button className="button mt-3 w-full" onClick={() => setAsks(true)}>{t.reset}</button>}
       {tab === 'klondike' && <VegasStatistics game={game} state={state} t={t} number={number} language={language} />}
