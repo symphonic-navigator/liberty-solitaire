@@ -9,12 +9,17 @@ import type { Board } from './games/kind'
 import { cardName, type Texts } from './languages'
 import { pileName } from './tell'
 import { layOut, type Layout, type Place } from './layout'
+import { meant } from './reach'
 import { at, calm, dealDelay, dealTravel, lightUp, settle, travel, turn } from './motion'
 import type { Cue } from './sound/cues'
 import type { Sounds } from './sound/player'
+import type { View } from './view'
 
 const DOUBLE = 350 // ms between two taps
 const SLACK = 5 // px before a press becomes a drag
+const FINGER_SLACK = 9 // and for a finger, which never lies quite still
+const FINGER_AGAIN = 24 // px: as near as the second tap of a double tap lands to the first
+const LIFT = 44 // px: how far a card floats above the finger that drags it
 
 interface Held {
   readonly pointer: number
@@ -22,6 +27,7 @@ interface Held {
   readonly cards: readonly Card[]
   readonly startX: number
   readonly startY: number
+  readonly finger: boolean
   moving: boolean
 }
 interface Shown extends Place {
@@ -29,7 +35,7 @@ interface Shown extends Place {
 }
 
 /** `delay`: how long a new deal waits, in milliseconds, until the doors show the table. */
-export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; state: GameState; cursor: CursorState; sounds: Sounds; t: Texts; delay: number }) {
+export function Table({ game, state, cursor, sounds, t, delay, view }: { game: Game; state: GameState; cursor: CursorState; sounds: Sounds; t: Texts; delay: number; view: View }) {
   const { table } = state.session
   const kind = kindOf(state.game)
   const spent = state.vegas && !state.lesson && passNow(state).n === passNow(state).all
@@ -39,12 +45,14 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
   const shown = useRef(new Map<number, Shown>())
   const lastDeal = useRef({ dealt: 0, width: 0, height: 0 })
   const held = useRef<Held | null>(null)
+  /** Where one tap is enough: the one that has just begun. */
+  const tapped = useRef<{ pointer: number; pile: string; card: Card; x: number; y: number } | null>(null)
   const lastTap = useRef({ id: -1, time: 0 })
   /** The last one that moved something, where one click is enough. */
   const lastClick = useRef({ x: 0, y: 0, time: -DOUBLE })
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [target, setTarget] = useState<string | null>(null)
-  const layout = layOut(board, table, size.width, size.height)
+  const layout = layOut(board, table, size.width, size.height, view)
   const hint = state.hint === 'none' ? null : state.hint
   const draws = hint && (hint.from === 'stock' || hint.to === 'stock')
   const hinted = hint && !draws ? table[hint.from]!.slice(-hint.count) : []
@@ -60,6 +68,15 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
     const observer = new ResizeObserver(measure)
     observer.observe(box.current!)
     return () => observer.disconnect()
+  }, [])
+
+  // The browser shall see no gesture of its own in what a finger does here: after a quick drag it would take the next tap
+  // on a button for the end of a swipe, and a long press would bring up a magnifier. React can't add such a listener.
+  useEffect(() => {
+    const table = box.current!
+    const mine = (e: TouchEvent) => { if (e.cancelable) e.preventDefault() }
+    table.addEventListener('touchstart', mine, { passive: false })
+    return () => table.removeEventListener('touchstart', mine)
   }, [])
 
   // The state is always ahead; the cards on the page follow it from where they were last seen.
@@ -124,6 +141,8 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
     addEventListener('keydown', onKey, true)
     return () => removeEventListener('keydown', onKey, true)
   })
+  // A phone was turned, or the window changed: the finger is somewhere else on the table now.
+  useLayoutEffect(() => letGo(false), [size])
   // A move by key or by auto-resolve takes the cards out of the hand.
   useLayoutEffect(() => letGo(false), [state.session])
 
@@ -132,34 +151,43 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
     if (e.button === 2 && e.pointerType === 'mouse' && !held.current) return game.undo()
     if (e.button !== 0 || held.current) return
     const { left, top } = box.current!.getBoundingClientRect()
-    const hit = pileAt(table, layout, e.clientX - left, e.clientY - top)
+    const hit = pileAt(table, layout, view, e.clientX - left, e.clientY - top)
     if (!hit) return
     const { pile, card } = hit
-    if (pile === 'stock') return void game.draw()
+    if (pile === 'stock') {
+      lastClick.current.time = -DOUBLE
+      return void game.draw()
+    }
     if (!card) return
     const cards = table[pile]!.slice(table[pile]!.indexOf(card))
     const time = e.timeStamp
-    if (state.settings.oneClick) {
+    const finger = e.pointerType === 'touch'
+    // A finger covers a small card while it drags, so on a touch screen one tap is where everybody starts.
+    const oneClick = state.settings.oneClick ?? finger
+    if (oneClick) {
       // The second half of a double click would move what the first one has set free.
       const { x, y, time: before } = lastClick.current
-      if (time - before < DOUBLE && Math.hypot(e.clientX - x, e.clientY - y) < SLACK) return
+      if (time - before < DOUBLE && Math.hypot(e.clientX - x, e.clientY - y) < (finger ? FINGER_AGAIN : SLACK)) return
+      tapped.current = { pointer: e.pointerId, pile, card, x: e.clientX, y: e.clientY }
     }
     const twice = lastTap.current.id === card.id && time - lastTap.current.time < DOUBLE
     lastTap.current = twice ? { id: -1, time: 0 } : { id: card.id, time }
-    if (twice && !state.settings.oneClick && game.quickMove(pile, cards.length)) return
+    if (twice && !oneClick && game.quickMove(pile, cards.length)) return
     if (!kind.canTake(table, pile, cards.length) || state.phase !== 'playing') return
     settle(box.current!)
     sounds.stopDealing()
     box.current!.setPointerCapture(e.pointerId)
-    held.current = { pointer: e.pointerId, from: pile, cards, startX: e.clientX, startY: e.clientY, moving: false }
+    held.current = { pointer: e.pointerId, from: pile, cards, startX: e.clientX, startY: e.clientY, finger, moving: false }
   }
 
   const drag = (e: PointerEvent) => {
     const hand = held.current
     if (!hand || e.pointerId !== hand.pointer) return
     const dx = e.clientX - hand.startX
-    const dy = e.clientY - hand.startY
-    if (!hand.moving && Math.hypot(dx, dy) < SLACK) return
+    const far = Math.hypot(dx, e.clientY - hand.startY)
+    if (!hand.moving && far < (hand.finger ? FINGER_SLACK : SLACK)) return
+    // It rises as the finger sets off, so that it doesn't jump.
+    const dy = e.clientY - hand.startY - (hand.finger ? Math.min(LIFT, far) : 0)
     if (!hand.moving) sounds.play([{ sound: 'pick' }])
     hand.moving = true
     lastTap.current = { id: -1, time: 0 }
@@ -177,13 +205,24 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
 
   const release = (drop: boolean) => (e: PointerEvent) => {
     const hand = held.current
-    if (hand?.pointer !== e.pointerId) return
-    letGo(drop)
+    const tap = tapped.current
+    if (hand?.pointer === e.pointerId) letGo(drop)
+    if (tap?.pointer !== e.pointerId) return
+    tapped.current = null
+    const finger = e.pointerType === 'touch'
+    const moved = hand ? hand.moving : Math.hypot(e.clientX - tap.x, e.clientY - tap.y) >= (finger ? FINGER_SLACK : SLACK)
     // From a foundation a card comes back only by dragging: a stray click should not tear down a tower.
-    if (!drop || hand.moving || !state.settings.oneClick || board.homes.includes(hand.from)) return
-    const count = hand.cards.length
-    const [to] = targetsOf(kind, board, table, game.legalMoves(), { pile: hand.from, count })
-    if (to && game.move({ from: hand.from, to, count })) lastClick.current = { x: e.clientX, y: e.clientY, time: e.timeStamp }
+    if (!drop || moved || state.phase !== 'playing' || board.homes.includes(tap.pile)) return
+    const pile = table[tap.pile]!
+    const cards = !finger ? [tap.card] : board.columns.includes(tap.pile) ? meant(pile, layout, tap.y - box.current!.getBoundingClientRect().top) : pile.slice(-1)
+    for (const card of cards) {
+      const count = pile.length - pile.indexOf(card)
+      if (!kind.canTake(table, tap.pile, count)) continue
+      const [to] = targetsOf(kind, board, table, game.legalMoves(), { pile: tap.pile, count })
+      if (!to || !game.move({ from: tap.pile, to, count })) continue
+      lastClick.current = { x: e.clientX, y: e.clientY, time: e.timeStamp }
+      return
+    }
   }
 
   const first = under[0] && places.get(under[0].id)
@@ -230,7 +269,7 @@ export function Table({ game, state, cursor, sounds, t, delay }: { game: Game; s
           <div className="card-shadow" />
           <div className="card-side" data-side="back" style={{ visibility: card.faceUp ? 'hidden' : 'visible' }}><Back /></div>
           <div className="card-side" data-side="front" style={{ visibility: card.faceUp ? 'visible' : 'hidden' }}>
-            <Front house={card.house} value={card.value} />
+            <Front house={card.house} value={card.value} header={layout.header} />
           </div>
           <div className="card-side pointer-events-none bg-[#fff1cf] opacity-0" data-side="light" />
         </div>
@@ -267,9 +306,11 @@ const source = ({ piles, cardWidth, cardHeight }: Layout, width: number) => pile
 
 const differs = (a: Place | undefined, b: Place) => !a || a.x !== b.x || a.y !== b.y
 
-function pileAt(table: Cards, layout: Layout, x: number, y: number): { pile: string; card?: Card } | null {
+function pileAt(table: Cards, layout: Layout, view: View, x: number, y: number): { pile: string; card?: Card } | null {
+  // On a phone the gaps belong to their neighbours.
+  const beside = view === 'table' ? 0 : layout.gap / 2
   const inside = (place: { x: number; y: number }) =>
-    x >= place.x && x < place.x + layout.cardWidth && y >= place.y && y < place.y + layout.cardHeight
+    x >= place.x - beside && x < place.x + layout.cardWidth + beside && y >= place.y && y < place.y + layout.cardHeight
   for (const [pile, place] of Object.entries(layout.piles)) {
     const card = table[pile]!.findLast((c) => inside(layout.cards.get(c.id)!))
     if (card) return { pile, card }

@@ -121,12 +121,12 @@ export function Doors({ state, t, sounds, symbols, elsewhere, invited, onEnter, 
     >
       <div data-part="left" className="absolute inset-y-0 left-0 w-1/2 overflow-hidden"><DoorArt /></div>
       <div data-part="right" className="absolute inset-y-0 right-0 w-1/2 overflow-hidden"><div className="-ml-[50vw] h-full"><DoorArt /></div></div>
-      <div data-part="lintel" className="absolute inset-x-0 top-0 grid h-[min(18vh,21vw)] grid-cols-[1fr_auto_1fr] items-center gap-3 border-b-6 border-double border-gold bg-[#1b0810] px-2">
+      <div data-part="lintel" className="absolute inset-x-0 top-0 box-content grid h-[min(18vh,21vw)] pt-[env(safe-area-inset-top)] grid-cols-[1fr_auto_1fr] items-center gap-3 border-b-6 border-double border-gold bg-[#1b0810] px-2">
         <p className="text-right font-title text-[clamp(1.2rem,5vw,3.6rem)] text-gold">Liberty</p>
         <div className="h-[min(16vh,18vw)] pt-2"><Dial /></div>
         <p className="font-title text-[clamp(1.2rem,5vw,3.6rem)] text-gold">Solitaire</p>
       </div>
-      {state === 'closed' && invited && <p className="absolute inset-x-4 bottom-[22vh] mx-auto w-fit border border-gold bg-night px-5 pt-2.5 pb-1.5 text-center text-lg text-gold">{invited}</p>}
+      {state === 'closed' && invited && <p className="absolute inset-x-4 bottom-[max(22vh,calc(11vh+4.5rem))] mx-auto w-fit border border-gold bg-night px-5 pt-2.5 pb-1.5 text-center text-lg text-gold">{invited}</p>}
       {elsewhere && <p className="absolute inset-x-4 bottom-[3vh] mx-auto max-w-lg bg-night px-4 py-2 text-center" role="status">{t.elsewhere}</p>}
       {state === 'closed' && (
         <button className="button chosen absolute! bottom-[11vh] left-1/2 min-w-52 -translate-x-1/2 py-3! font-title! text-2xl font-normal!" autoFocus onClick={onEnter}>

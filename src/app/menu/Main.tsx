@@ -56,7 +56,7 @@ export function Main({ game, state, t, number, language, pages, from, onClose, o
       )}
       <div className="mt-5 mb-2 grid grid-cols-2 gap-2">
         {pages.map(({ id, title }) => (
-          <button key={id} className="button px-1! text-base/tight" data-focus={id === from || undefined} onClick={() => onPage(id)}>{title}</button>
+          <button key={id} className="button px-1! text-base/tight" data-page={id} data-focus={id === from || undefined} onClick={() => onPage(id)}>{title}</button>
         ))}
         {kind.lessons.length > 0 && <button className="button px-1! text-base/tight" onClick={() => { onClose(); game.teach() }}>{t.howTo}</button>}
       </div>

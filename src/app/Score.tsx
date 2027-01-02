@@ -1,9 +1,13 @@
+import type { CSSProperties } from 'react'
 import type { Texts } from './languages'
+
+/** Where it stands in the header of a phone: at the far left upright, at the lower end of the bar on its side. */
+const IN_BAR = 'upright:in-[header]:mr-auto sideways:in-[header]:mt-auto'
 
 /** Digits that roll like an old counter. Anything else, such as a dollar sign, stands still. */
 function Counter({ text }: { text: string }) {
   return (
-    <span className="flex gap-0.5" aria-hidden="true">
+    <span className="flex gap-0.5 sideways:in-[header]:gap-0 sideways:in-[header]:[zoom:calc(0.52*var(--fit))]" style={{ '--fit': Math.min(1, 6 / text.length) } as CSSProperties} aria-hidden="true">
       {[...text].map((sign, i) => (/\d/.test(sign) ? (
         <span key={i - text.length} className="h-8 w-6 overflow-hidden bg-night font-title text-2xl/8 text-gold">
           <span
@@ -22,8 +26,8 @@ function Counter({ text }: { text: string }) {
 
 export function Score({ value, label, language, testId }: { value: number; label: string; language: string; testId?: string }) {
   return (
-    <div className="flex items-center gap-2" role="status" aria-label={`${label}: ${value.toLocaleString(language)}`} data-testid={testId} data-value={value}>
-      <span className="hidden pt-1 sm:inline" aria-hidden="true">{label}</span>
+    <div className={`flex items-center gap-2 ${IN_BAR}`} role="status" aria-label={`${label}: ${value.toLocaleString(language)}`} data-testid={testId} data-value={value}>
+      <span className="hidden pt-1 sm:inline sideways:in-[header]:hidden" aria-hidden="true">{label}</span>
       <Counter text={String(value).padStart(6, '0')} />
     </div>
   )
@@ -39,8 +43,8 @@ export const dollars = (value: number, language: string, signed = true) =>
 export function Cash({ game, balance, t, language }: { game: number | null; balance: number; t: Texts; language: string }) {
   const sums = [...(game === null ? [] : [{ name: 'cash', label: t.vegas.thisGame, value: game }]), { name: 'balance', label: t.vegas.balance, value: balance }]
   return sums.map(({ name, label, value }) => (
-    <div key={name} className={`items-center gap-2 ${name === 'cash' ? 'hidden xl:flex whitespace-nowrap' : 'flex'}`} role="status" aria-label={`${label}: ${dollars(value, language)}`} data-testid={name} data-value={value}>
-      <span className="hidden pt-1 sm:inline" aria-hidden="true">{label}</span>
+    <div key={name} className={`items-center gap-2 ${name === 'cash' ? 'hidden xl:flex whitespace-nowrap sideways:hidden!' : `flex ${IN_BAR}`}`} role="status" aria-label={`${label}: ${dollars(value, language)}`} data-testid={name} data-value={value}>
+      <span className="hidden pt-1 sm:inline sideways:in-[header]:hidden" aria-hidden="true">{label}</span>
       <Counter text={dollars(value, language)} />
     </div>
   ))

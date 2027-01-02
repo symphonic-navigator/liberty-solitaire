@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`lays the table of 768 x 900 as before 1`] = `"1531e153a21a"`;
+
+exports[`lays the table of 1024 x 650 as before 1`] = `"374b26c63a4c"`;
+
+exports[`lays the table of 1280 x 600 as before 1`] = `"f327ad630640"`;
+
+exports[`lays the table of 1920 x 960 as before 1`] = `"b6d31c9de67b"`;

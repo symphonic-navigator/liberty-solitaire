@@ -107,15 +107,15 @@ export function Win({ state, t, language, jukebox, sounds, symbols, played, onNe
     <div className="fixed inset-0 z-2500 grid place-items-center" data-testid="launch">
       <canvas ref={canvas} className="absolute inset-0 size-full" aria-hidden="true" />
       {done && (
-        <div className="framed relative mx-4 mt-[30vh] px-8 py-7 text-center sm:px-14" role="alertdialog" aria-label={t.wonTitle}>
-          <h2 className="font-title text-4xl text-gold sm:text-6xl">{t.wonTitle}</h2>
-          <p className="mt-3 text-lg">{t[kind.board.homes.length > 4 ? 'wonTextEight' : 'wonText']}</p>
+        <div className="framed relative mx-4 mt-[30vh] px-8 py-7 text-center sm:px-14 sideways:mt-0 sideways:max-h-[96dvh] sideways:overflow-y-auto sideways:py-5" role="alertdialog" aria-label={t.wonTitle}>
+          <h2 className="font-title text-4xl text-gold sm:text-6xl sideways:text-4xl">{t.wonTitle}</h2>
+          <p className="mt-3 text-lg sideways:mt-1">{t[kind.board.homes.length > 4 ? 'wonTextEight' : 'wonText']}</p>
           {state.vegas
-            ? <p className={state.again ? 'mx-auto my-3 max-w-md text-gold' : 'my-3 font-title text-3xl text-gold'}>{state.chosen ? t.vegas.winChosen : state.again ? t.vegas.winAgain : dollars(cash, language)}</p>
+            ? <p className={state.again ? 'mx-auto my-3 max-w-md text-gold' : 'my-3 font-title text-3xl sideways:my-1 text-gold'}>{state.chosen ? t.vegas.winChosen : state.again ? t.vegas.winAgain : dollars(cash, language)}</p>
             : gain
-            ? <p className="my-3 font-title text-3xl text-gold">+{points(gain)}</p>
+            ? <p className="my-3 font-title text-3xl sideways:my-1 text-gold">+{points(gain)}</p>
             : <p className="mx-auto my-3 max-w-md text-gold">{state.chosen ? t.winChosen : state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(kind, state.mode, state.level ?? undefined)) })}</p>}
-          <div className="mb-5 flex justify-center">
+          <div className="mb-5 flex justify-center sideways:mb-3">
             {state.vegas
               ? <Cash game={null} balance={balanceOf(state) - (counted ? 0 : cash)} t={t} language={language} />
               : <Score value={totalOf(state, counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />}
