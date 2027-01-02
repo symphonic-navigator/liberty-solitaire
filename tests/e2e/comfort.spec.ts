@@ -31,13 +31,19 @@ for (const kind of KINDS) {
       const { deal, clicks } = firstWinByClicks(kind, leftHanded)
       const errors = await open(page, kind, { oneClick: true, leftHanded, speed: 'none' }, deal)
       const isThere = async (table: Table, piles: string[]) => {
-        for (const pile of piles) await expect(page.locator(`[data-card][data-pile=${pile}]`)).toHaveCount(table[pile]!.length)
+        // Pyramid counts its passes with piles that nobody sees.
+        for (const pile of piles.filter((pile) => pile !== 'passes' && pile !== 'past')) await expect(page.locator(`[data-card][data-pile=${pile}]`)).toHaveCount(table[pile]!.length)
       }
       for (const [i, { table, move, after }] of clicks.entries()) {
         const spot = move.from === 'stock' || move.to === 'stock' ? '[data-slot=stock]' : `[data-card="${table[move.from]!.at(-move.count)!.id}"]`
         const { x, y, width } = (await page.locator(spot).boundingBox())!
         // Fast clicks on the same spot would be a double click.
         await page.mouse.click(x + width * (0.1 + 0.1 * (i % 8)), y + 8)
+        // Where cards are cleared away, a click sends only what has one partner. Otherwise the partner is clicked as well.
+        if (kind.clears && move.from !== 'stock' && move.to !== 'stock' && kind.legalMoves(table, 1).filter((m) => m.from === move.from && m.to !== 'stock').length > 1) {
+          const partner = (await page.locator(`[data-card="${table[move.to]!.at(move.to === move.from ? -2 : -1)!.id}"]`).boundingBox())!
+          await page.mouse.click(partner.x + width * 0.1, partner.y + 8)
+        }
         await isThere(after, [move.from, move.to])
       }
       // The right mouse button takes the last move back.

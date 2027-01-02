@@ -21,6 +21,8 @@ export type CardArt = typeof blank & (typeof PALETTE)[House | 'back'] & {
   family: string
   /** Where the label stands, and how large. */
   text: { x: number; y: number; size: number; stroke: number }
+  /** The number of a figure, where it counts. */
+  count: { text: string; x: number; y: number; size: number } | null
   /** How large the picture is under the header, from the middle of the lower edge. */
   picture: number
 }
@@ -72,9 +74,16 @@ function tower(house: House, value: number, floors: number, o: typeof blank) {
   o.halo = sign(house, 100, value === 1 ? 148 : 112, value === 1 ? 84 : 64)
   for (const [x, w, h] of [[10, 18, 58], [28, 14, 84], [42, 16, 46], [142, 14, 52], [156, 18, 92], [174, 16, 66]] as const)
     o.city += rect(x, 290 - h, w, h)
-  let y = 280
+  const { y, w } = storeys(0, floors, o)
+  ground(value, o)
+  if (value > 1) crown(house, value, y, w / 2 - 4, o)
+}
+
+/** The floors from one on up to another. Returns where the next one would stand, and how wide the last one is. */
+function storeys(from: number, floors: number, o: typeof blank) {
+  let y = 280 - 16 * from
   let w = 104
-  for (let i = 0; i < floors; i++) {
+  for (let i = from; i < floors; i++) {
     w = 104 - 14 * Math.floor(i / 2.5)
     const h = 16 * Math.min(1, floors - i)
     y -= h
@@ -83,13 +92,31 @@ function tower(house: House, value: number, floors: number, o: typeof blank) {
     if (h < 14) break
     for (let j = 0; j < Math.floor((w / 2 - 8) / 9); j++) o.glow += rect(106 + j * 9, y + 4, 5, 9) + rect(89 - j * 9, y + 4, 5, 9)
   }
+  return { y, w }
+}
+
+function ground(value: number, o: typeof blank) {
   o.body += rect(26, 280, 148, 10)
   o.shade += rect(100, 280, 74, 10)
   if (value >= 6) {
     o.body += poly([48, 232], [48, 280], [22, 280])
     o.shade += poly([152, 232], [152, 280], [178, 280])
   }
-  if (value > 1) crown(house, value, y, w / 2 - 4, o)
+}
+
+export interface TowerPart { readonly house: House; readonly floors: number }
+/** One tower of several cards, from the ground up: each brings its floors in its own colours, and the last one the crown. */
+export function towerArt(parts: readonly TowerPart[]): (typeof blank & (typeof PALETTE)[House])[] {
+  const all = parts.reduce((sum, part) => sum + part.floors, 0)
+  let from = 0
+  return parts.map(({ house, floors }, i) => {
+    const o = { ...blank }
+    const { y, w } = storeys(from, from + floors, o)
+    if (!i) ground(all, o)
+    if (i === parts.length - 1) crown(house, all, y, w / 2 - 4, o)
+    from += floors
+    return { ...PALETTE[house], ...o }
+  })
 }
 
 function crown(house: House, value: number, y: number, c: number, o: typeof blank) {
@@ -172,8 +199,11 @@ function figure(house: House, value: number, o: typeof blank) {
 /** The height of the coloured header on a large card, and of the strip that shows it in a stack. */
 const HEADER = 47
 
-/** `header`: a taller one makes value and sign larger, for small cards. The picture then shrinks towards the lower edge. */
-export function artDeco(house: House, value: number, floors = value, header = HEADER): CardArt {
+/**
+ * `numbers`: what Pilot, Navigator and Architect count stands beside their letter, in place of the stripes.
+ * `header`: a taller one makes value and sign larger, for small cards. The picture then shrinks towards the lower edge.
+ */
+export function artDeco(house: House, value: number, floors = value, header = HEADER, numbers = false): CardArt {
   const o = { ...blank }
   const large = header > HEADER
   o.rays = rays(value === 1 ? 148 : value > 10 ? 142 : 112)
@@ -182,7 +212,7 @@ export function artDeco(house: House, value: number, floors = value, header = HE
   const size = large ? header * 0.94 : 40
   // One to three stripes beside the letter tell the order of the figures.
   const step = large ? header * 0.24 : 9
-  for (let i = 0; i < value - 10; i++)
+  for (let i = 0; i < value - 10 && !numbers; i++)
     o.mark += large ? rect(14 + size * 0.84, header * 0.7 - i * step, header * 0.3, header * 0.13) : rect(50, 32 - i * step, 18, 5)
   o.mark += large ? sign(house, 194 - header * 0.38, header * 0.5, header * 0.35) : sign(house, 173, 24, 18)
   o.edge = rect(4.5, 4.5, 191, 291)
@@ -194,6 +224,7 @@ export function artDeco(house: House, value: number, floors = value, header = HE
   return {
     ...PALETTE[house],
     ...o,
+    count: numbers && value > 10 ? { text: String(value), x: large ? 12 + size * 0.84 : 52, y: header * (large ? 0.84 : 0.79), size: size * (large ? 0.5 : 0.62) } : null,
     label: value > 10 ? 'PNA'[value - 11]! : String(value),
     text: large ? { x: 9, y: header * 0.84, size, stroke: 2.4 } : PLAIN_TEXT,
     picture: large ? (300 - header + 34) / 300 : 1,
@@ -212,5 +243,5 @@ export function artDecoBack(): CardArt {
     poly([92, 158], [108, 158], [103, 198], [97, 198]) + rect(86, 151, 28, 5) +
     'M100 102Q118 126 110 140Q106 148 100 148Q94 148 90 140Q84 128 94 120Q100 114 100 102z'
   o.frame = 'M5 15h5v-5h5v-5h170v5h5v5h5v270h-5v5h-5v5h-170v-5h-5v-5h-5z'
-  return { ...PALETTE.back, ...o, label: '', text: PLAIN_TEXT, picture: 1, family: PALETTE.back.ground }
+  return { ...PALETTE.back, ...o, label: '', count: null, text: PLAIN_TEXT, picture: 1, family: PALETTE.back.ground }
 }

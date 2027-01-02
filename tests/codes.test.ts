@@ -6,7 +6,7 @@ import { texts } from '../src/app/languages'
 import { shareText } from '../src/app/names'
 import { scoreOf } from '../src/app/record'
 import type { Level } from '../src/app/deals/list'
-import type { Move, Table } from '../src/engine/table'
+import type { Card, Move, Table } from '../src/engine/table'
 import won from './support/won-game.json'
 
 const memory = (data: Record<string, string> = {}): Storage & { data: Record<string, string> } => ({
@@ -63,10 +63,12 @@ describe('codes', () => {
 
 // Codes are passed on. If one of these ever fails, links that people have kept mean other deals.
 describe('a deal number means the same cards forever', () => {
-  const FIRST = (table: Table) => table.column1!.map((card) => card.id).join(' ')
+  // Where cards are cleared away, the number of a card is only its place, so house and value count.
+  const nameOf = (table: Table) => ({ id, house, value }: Card) => (table.column1 ? id : `${house} ${value}`)
+  const FIRST = (table: Table) => (table.column1 ?? table.stock!.slice(-3)).map(nameOf(table)).join(' ')
   const ALL = (table: Table) => {
     let sum = 0
-    for (const char of JSON.stringify(Object.keys(table).toSorted().map((pile) => [pile, table[pile]!.map((card) => card.id)]))) sum = (Math.imul(sum, 31) + char.charCodeAt(0)) >>> 0
+    for (const char of JSON.stringify(Object.keys(table).toSorted().map((pile) => [pile, table[pile]!.map(nameOf(table))]))) sum = (Math.imul(sum, 31) + char.charCodeAt(0)) >>> 0
     return sum
   }
   it('in every game', () => {
@@ -122,6 +124,26 @@ describe('a deal number means the same cards forever', () => {
           "S2-4294967295",
           "19 57 18 15 33 98",
           724368082,
+        ],
+        [
+          "P-20417",
+          "sun 9 sun 13 moon 3",
+          861257845,
+        ],
+        [
+          "P-4294967295",
+          "moon 1 sun 7 comet 8",
+          1988702159,
+        ],
+        [
+          "T-20417",
+          "star 9 sun 9 sun 13",
+          1685457033,
+        ],
+        [
+          "T-4294967295",
+          "moon 13 moon 1 sun 7",
+          2968960577,
         ],
       ]
     `)

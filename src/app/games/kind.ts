@@ -1,7 +1,7 @@
 import type { House, Move, Step, Table } from '../../engine/table'
 import type { Choice, Dealt, Level } from '../deals/list'
 
-export const GAME_IDS = ['klondike', 'freecell', 'spider'] as const
+export const GAME_IDS = ['klondike', 'freecell', 'spider', 'pyramid', 'tripeaks'] as const
 export type GameId = (typeof GAME_IDS)[number]
 
 /** Where the piles lie. Everything above the columns is the upper row. */
@@ -17,8 +17,21 @@ export interface Board {
   readonly upperLeftHanded: Readonly<Record<string, number>>
   /** The cards of the stock stick out to the left, because it lies at the right edge. */
   readonly stockToLeft?: boolean
-  /** The pile whose last three cards lie fanned out. */
+  /** The pile whose last cards lie fanned out: three, if nothing else is said. */
   readonly fanned?: string
+  readonly fans?: number
+  /**
+   * Columns that lie at places of their own, as in a pyramid. `x`: counted in cards from the left. `steps`: rows that lie half
+   * covered above it. `below`: whole rows above it. Later ones lie on top.
+   */
+  readonly seats?: Readonly<Record<string, { readonly x: number; readonly steps: number; readonly below?: number }>>
+  readonly seatsLeftHanded?: Board['seats']
+  /** Where the towers lift off after a win, if that isn't from `homes`. */
+  readonly pads?: readonly string[]
+  /** Cards cleared together stand up as one tower and lift off. */
+  readonly liftsOff?: boolean
+  /** The numbers of Pilot, Navigator and Architect stand on their cards, because they count. */
+  readonly numbers?: boolean
   /** So many cards of the stock are dealt at once, and it shows how many times that can still be done. */
   readonly stockBy?: number
 }
@@ -28,7 +41,7 @@ const mirrored = new WeakMap<Board, Board>()
 export function handed(board: Board, leftHanded: boolean): Board {
   if (!leftHanded) return board
   let other = mirrored.get(board)
-  if (!other) mirrored.set(board, (other = { ...board, upper: board.upperLeftHanded, stockToLeft: true }))
+  if (!other) mirrored.set(board, (other = { ...board, upper: board.upperLeftHanded, seats: board.seatsLeftHanded ?? board.seats, stockToLeft: true }))
   return other
 }
 
@@ -54,6 +67,8 @@ export interface Kind {
   readonly modes: readonly number[]
   /** Whether deals that can't be won are mixed in. */
   readonly risky: boolean
+  /** Cards are cleared away, not built up. Then a click chooses a card, and does at once what leaves no choice. */
+  readonly clears?: boolean
 
   deal(deal: number, mode: number): Table
   steps(table: Table, move: Move, mode: number): Step[] | null
@@ -63,6 +78,8 @@ export interface Kind {
   canTake(table: Table, pile: string, count: number): boolean
   /** The one thing a click on the stock can mean. */
   stockMove(table: Table, mode: number): Move | null
+  /** How often the stock can still be turned over. Without this, always. */
+  turnsLeft?(table: Table): number
   /** What a double click means. */
   quickMove(table: Table, pile: string, count: number, mode: number): Move | null
   /** The order in which places are offered to a card: lower first, and the nearest of the same rank. */

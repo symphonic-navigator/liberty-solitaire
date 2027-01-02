@@ -77,6 +77,12 @@ const it: Texts = {
   blocked: 'Metti prima una carta su ogni colonna vuota. Poi si può distribuire una nuova fila.',
   oneHouse: 'Una casa',
   twoHouses: 'Due case',
+  lostTextClear: 'Questa partita è persa: le carte rimaste non si possono più togliere tutte. Puoi annullare e provare un’altra strada.',
+  wonTextOne: 'Una grande torre, e il cielo è tuo.',
+  wonTextThree: 'Tre torri, e il cielo è tuo.',
+  gone: 'Carte tolte',
+  seat: 'Fila {row}, carta {n}',
+  turnsLeft: 'Il mazzo si può ancora girare: {n}×',
   lessons: {
     klondike: [
       'Le colonne scendono di uno, alternando rosso e nero. Metti Sole 6 su Luna 7.',
@@ -97,6 +103,18 @@ const it: Texts = {
       'Ma solo le carte di una stessa casa si muovono insieme. Prendi Stella 5 e 4 e mettile su Stella 6.',
       'Una serie completa di una casa, dall’Architetto all’1, decolla da sola. Completala con le ultime due carte.',
       'Non si va avanti? Il mazzo mette una carta su ogni colonna, purché nessuna sia vuota. Distribuisci una fila.',
+    ],
+    pyramid: [
+      'Togli la piramide: due carte vanno via se insieme fanno 13. Fai clic su Sole 9, poi su Stella 4.',
+      'Il Pilota vale 11, la Navigatrice 12 e l’Architetto 13. L’Architetto quindi va via da solo: fai clic su di lui. Poi togli Luna 2 con Cometa Pilota.',
+      'Una carta è libera quando non ha più niente sopra. Togli Stella 6 con Cometa 7, poi lì sotto Sole Navigatrice con Luna 1.',
+      'Niente che vada bene? Gira una carta del mazzo. Anche lei fa coppia con la piramide. Puoi scorrere il mazzo tre volte. Togli l’8 e il 10.',
+    ],
+    tripeaks: [
+      'Togli le tre cime: una carta va via se vale uno in più o uno in meno della carta scoperta in basso, qualunque sia la sua casa. Fai clic su Cometa 9.',
+      'Più carte di fila fanno una serie, su e giù come vuoi. Togli il 4, il 3 e il 2. Ciò che resta libero si gira.',
+      'Dopo il 10 vengono il Pilota, la Navigatrice e l’Architetto, e poi di nuovo l’1. Togli tutte e quattro le carte in una serie.',
+      'Niente che vada bene? Prendi una carta dal mazzo, ma ne ha solo 23. Poi togli Luna 6.',
     ],
   },
   vegas: {

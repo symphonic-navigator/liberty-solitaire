@@ -77,6 +77,12 @@ const es: Texts = {
   blocked: 'Pon primero una carta en cada columna vacía. Después se puede repartir otra fila.',
   oneHouse: 'Una casa',
   twoHouses: 'Dos casas',
+  lostTextClear: 'Esta partida está perdida: las cartas que quedan ya no se pueden retirar todas. Puedes deshacer y probar otro camino.',
+  wonTextOne: 'Una gran torre, y el cielo es tuyo.',
+  wonTextThree: 'Tres torres, y el cielo es tuyo.',
+  gone: 'Cartas retiradas',
+  seat: 'Fila {row}, carta {n}',
+  turnsLeft: 'El mazo aún se puede dar la vuelta: {n}×',
   lessons: {
     klondike: [
       'Las columnas bajan de uno en uno, alternando rojo y negro. Pon Sol 6 sobre Luna 7.',
@@ -97,6 +103,18 @@ const es: Texts = {
       'Pero solo las cartas de una misma casa se mueven juntas. Toma Estrella 5 y 4 y ponlas sobre Estrella 6.',
       'Una serie completa de una casa, del Arquitecto al 1, despega sola. Complétala con las dos últimas cartas.',
       '¿No hay salida? El mazo pone una carta en cada columna, siempre que no haya ninguna vacía. Reparte una fila.',
+    ],
+    pyramid: [
+      'Retira la pirámide: dos cartas se van si suman 13. Haz clic en Sol 9 y luego en Estrella 4.',
+      'El Piloto vale 11, la Navegante 12 y el Arquitecto 13. Por eso el Arquitecto se va solo: haz clic en él. Luego retira Luna 2 con Cometa Piloto.',
+      'Una carta queda libre cuando ya no tiene nada encima. Retira Estrella 6 con Cometa 7, y luego, debajo, Sol Navegante con Luna 1.',
+      '¿Nada encaja? Saca una carta del mazo. También hace pareja con la pirámide. Puedes recorrer el mazo tres veces. Retira el 8 y el 10.',
+    ],
+    tripeaks: [
+      'Retira las tres cumbres: una carta se va si es uno más alta o más baja que la carta abierta de abajo, sea cual sea su casa. Haz clic en Cometa 9.',
+      'Varias seguidas forman una serie, hacia arriba o hacia abajo. Retira el 4, el 3 y el 2. Lo que queda libre se da la vuelta.',
+      'Después del 10 vienen el Piloto, la Navegante y el Arquitecto, y luego otra vez el 1. Retira las cuatro cartas en una serie.',
+      '¿Nada encaja? Toma una carta del mazo, pero solo tiene 23. Luego retira Luna 6.',
     ],
   },
   vegas: {

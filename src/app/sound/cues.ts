@@ -33,8 +33,32 @@ export function cuesOf(before: GameState, after: GameState): Cue[] {
   return cues
 }
 
-function moved({ session: old }: GameState, { game, session, phase }: GameState): Cue[] {
-  const { homes } = kindOf(game).board
+/** Where cards are cleared away: how many went one after the other, without one from the stock between them. */
+const runOf = ({ played, at }: GameState['session']) => at - 1 - played.slice(0, at).findLastIndex(({ move }) => move.from === 'stock')
+
+/** In Pyramid the lower card sounds, and then the whole tower. In TriPeaks the notes climb with the run, and a cleared peak rings out. */
+function clears({ session: old }: GameState, { game, session: { table, played, at }, session }: GameState): Cue[] {
+  const kind = kindOf(game)
+  const { move, steps } = played[at - 1]!
+  if (kind.board.liftsOff) {
+    const cards = table.gone!.slice(old.table.gone!.length).sort((a, b) => a.value - b.value)
+    return cards.map(({ house, value }, i) => ({ sound: `tower-${house}-${i === cards.length - 1 ? FULL : value}`, at: LANDS + i * 0.1, gain: 0.8 }))
+  }
+  const card = table[move.to]!.at(-1)!
+  const cues: Cue[] = [
+    { sound: `tower-${card.house}-${Math.min(FULL, runOf(session))}`, at: LANDS },
+    { sound: 'put', at: LANDS, gain: 0.5 },
+  ]
+  if (kind.board.pads!.includes(move.from)) cues.push({ sound: `chord-${card.house}`, at: LANDS + 0.1 })
+  if (steps.some((s) => s.kind === 'turn')) cues.push({ sound: 'flip', at: LANDS + 0.05, gain: 0.8 })
+  return cues
+}
+
+function moved(before: GameState, after: GameState): Cue[] {
+  const { session: old } = before
+  const { game, session, phase } = after
+  const kind = kindOf(game)
+  const { homes } = kind.board
   if (session === old || session.at === old.at) return []
   // Undo and redo only go through moves already played. They sound like an echo of them.
   if (session.played === old.played) {
@@ -47,6 +71,7 @@ function moved({ session: old }: GameState, { game, session, phase }: GameState)
   if (old.at && session.played[old.at - 1] !== old.played[old.at - 1]) return []
   // Auto-resolve jumped to its end: each tower that it completed rings out.
   if (session.at > old.at + 1) {
+    if (kind.clears) return kind.towers(session.table).map((house, i) => ({ sound: `chord-${house}`, at: i * 0.11, gain: 0.8 }))
     const done = homes.filter((home) => session.table[home]!.length === FULL && old.table[home]!.length < FULL)
     return done.map((home, i) => ({ sound: `chord-${houseAt(session.table, home)}`, at: i * 0.11, gain: 0.8 }))
   }
@@ -55,6 +80,7 @@ function moved({ session: old }: GameState, { game, session, phase }: GameState)
   if (move.to === 'stock') return [{ sound: 'riffle', gain: fast ? 0.5 : 1 }]
   const cues: Cue[] = []
   if (move.from === 'stock') cues.push(...ripple('slide', move.count, 0, fast ? 0.4 : 1))
+  else if (kind.clears) return clears(before, after)
   else if (homes.includes(move.to)) {
     const house = houseAt(session.table, move.to)
     const floor = session.table[move.to]!.length

@@ -75,6 +75,12 @@ const en = {
   blocked: 'First put a card on every empty column. Then a new row can be dealt.',
   oneHouse: 'One house',
   twoHouses: 'Two houses',
+  lostTextClear: 'This game is lost: the cards that are left can no longer all be cleared. You can undo and try another way.',
+  wonTextOne: 'One great tower, and the sky is yours.',
+  wonTextThree: 'Three towers, and the sky is yours.',
+  gone: 'Cleared cards',
+  seat: 'Row {row}, card {n}',
+  turnsLeft: 'The stock can still be turned over: {n}×',
   lessons: {
     klondike: [
       'Columns go down by one, red and black in turn. Put the Sun 6 on the Moon 7.',
@@ -95,6 +101,18 @@ const en = {
       'But only cards of one house move together. Take the Star 5 and 4 and put them on the Star 6.',
       'A full run of one house, from Architect down to 1, lifts off by itself. Complete it with the last two cards.',
       'Stuck? The stock deals one card on every column. That works only while no column is empty. Deal a row.',
+    ] as readonly string[],
+    pyramid: [
+      'Clear the pyramid: two cards go when they add up to 13. Click the Sun 9, then the Star 4.',
+      'Pilot is 11, Navigator 12 and Architect 13. So the Architect goes alone: click it. Then clear the Moon 2 with the Comet Pilot.',
+      'A card is free once nothing lies on it any more. Clear the Star 6 with the Comet 7, then the Sun Navigator beneath them with the Moon 1.',
+      'Nothing fits? Turn a card from the stock. It pairs with the pyramid too. You can go through the stock three times. Clear the 8 and the 10.',
+    ] as readonly string[],
+    tripeaks: [
+      'Clear the three peaks: a card goes if it is one higher or one lower than the open card below, whatever its house. Click the Comet 9.',
+      'One after another makes a run, up and down as you like. Clear the 4, the 3 and the 2. What lies free turns over.',
+      'After the 10 come Pilot, Navigator and Architect, and then the 1 again. Clear all four cards in one run.',
+      'Nothing fits? Take a card from the stock, but it holds only 23. Then clear the Moon 6.',
     ] as readonly string[],
   },
   vegas: {

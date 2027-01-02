@@ -13,7 +13,7 @@ import won from './support/won-game.json'
 const memory = (data: Record<string, string> = {}): Storage & { data: Record<string, string> } => ({
   data, get: (key) => data[key] ?? null, set: (key, value) => void (data[key] = value),
 })
-const numbers: Record<GameId, number> = { klondike: won.deal, freecell: 1, spider: 1 }
+const numbers: Record<GameId, number> = { klondike: won.deal, freecell: 1, spider: 1, pyramid: 2, tripeaks: 1 }
 const start = (storage: Storage = memory()) =>
   new Game({ storage, nextDeal: ({ game, level }) => ({ deal: numbers[game], level, again: false }), now: () => 1000 })
 const NEW = KINDS.filter((kind) => kind.id !== 'klondike')
@@ -103,7 +103,7 @@ describe('several games', () => {
     expect(game.state.phase).toBe('won')
     expect(gainOf(game.state)).toBe(1000 * mode)
     expect(totalOf(game.state)).toBe(1000 + 1000 * mode)
-    expect(kind.towers(game.state.session.table)).toHaveLength(kind.board.homes.length)
+    expect(kind.towers(game.state.session.table)).toHaveLength((kind.board.pads ?? kind.board.homes).length)
     game.switchTo('klondike')
     expect(totalOf(game.state)).toBe(1000 + 1000 * mode)
   })
@@ -125,7 +125,8 @@ describe('several games', () => {
     game.move(game.legalMoves()[0]!)
     expect(game.state.blocked).toBe(false)
   })
-  it.each(NEW)('$name: hints never lead in circles, and every one can be followed', { timeout: 60_000 }, ({ id }) => {
+  it.each(NEW)('$name: hints never lead in circles, and every one can be followed', { timeout: 60_000 }, (kind) => {
+    const { id } = kind
     const game = start()
     game.switchTo(id)
     let moves = 0
@@ -136,7 +137,7 @@ describe('several games', () => {
       if (game.state.hint === 'none') break
       expect(game.move(game.state.hint as Move)).toBe(true)
     }
-    expect(moves).toBeGreaterThan(50)
+    expect(moves).toBeGreaterThan(kind.clears ? 20 : 50)
     // With every card open from the start, the hints also lead to the win.
     if (id === 'freecell') expect(game.state.offer).not.toBeNull()
   })
@@ -155,8 +156,8 @@ describe.each(KINDS.filter((kind) => kind.lessons.length))('the tutorial of $nam
     lessons.forEach(({ moves }, at) => {
       expect(game.state.lesson).toEqual({ at, done: false })
       for (const move of moves) {
-        expect(game.legalMoves()).toEqual([move])
-        const other = kindOf(id).legalMoves(game.state.session.table, 1).find((m) => m.from !== move.from)
+        expect(game.legalMoves()[0]).toEqual(move)
+        const other = kindOf(id).legalMoves(game.state.session.table, 1).find((m) => m.from !== move.from && m.from !== move.to)
         if (other) expect(game.move(other)).toBe(false)
         game.hint()
         expect(game.state.hint).toEqual(move)

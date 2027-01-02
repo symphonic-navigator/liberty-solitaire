@@ -77,6 +77,12 @@ const de: Texts = {
   blocked: 'Leg zuerst auf jede leere Spalte eine Karte. Dann lässt sich eine neue Reihe austeilen.',
   oneHouse: 'Ein Haus',
   twoHouses: 'Zwei Häuser',
+  lostTextClear: 'Dieses Spiel ist verloren: Die übrigen Karten lassen sich nicht mehr alle abräumen. Du kannst Züge zurücknehmen und einen anderen Weg versuchen.',
+  wonTextOne: 'Ein großer Turm, und der Himmel gehört dir.',
+  wonTextThree: 'Drei Türme, und der Himmel gehört dir.',
+  gone: 'Abgeräumte Karten',
+  seat: 'Reihe {row}, Karte {n}',
+  turnsLeft: 'Der Stapel lässt sich noch umdrehen: {n}×',
   lessons: {
     klondike: [
       'In den Spalten geht es um eins abwärts, abwechselnd rot und schwarz. Leg Sonne 6 auf Mond 7.',
@@ -97,6 +103,18 @@ const de: Texts = {
       'Gemeinsam bewegen sich aber nur Karten aus einem Haus. Nimm Stern 5 und 4 und leg sie auf Stern 6.',
       'Eine ganze Reihe aus einem Haus, vom Architekten bis zur 1, hebt von selbst ab. Vervollständige sie mit den letzten zwei Karten.',
       'Es geht nicht weiter? Der Stapel legt auf jede Spalte eine Karte. Das geht nur, solange keine Spalte leer ist. Teil eine Reihe aus.',
+    ],
+    pyramid: [
+      'Räum die Pyramide ab: Zwei Karten gehen weg, wenn sie zusammen 13 ergeben. Klick auf Sonne 9, dann auf Stern 4.',
+      'Pilot ist 11, Navigatorin 12 und Architekt 13. Der Architekt geht also allein: Klick ihn an. Dann räum Mond 2 mit Komet Pilot ab.',
+      'Eine Karte ist frei, sobald nichts mehr auf ihr liegt. Räum Stern 6 mit Komet 7 ab, dann darunter Sonne Navigatorin mit Mond 1.',
+      'Nichts passt? Dreh eine Karte vom Stapel um. Auch sie passt zur Pyramide. Durch den Stapel kommst du dreimal. Räum die 8 und die 10 ab.',
+    ],
+    tripeaks: [
+      'Räum die drei Gipfel ab: Eine Karte geht weg, wenn sie um eins höher oder niedriger ist als die offene Karte unten, egal aus welchem Haus. Klick auf Komet 9.',
+      'Mehrere hintereinander sind ein Lauf, auf und ab, wie du magst. Räum die 4, die 3 und die 2 ab. Was frei liegt, dreht sich um.',
+      'Nach der 10 kommen Pilot, Navigatorin und Architekt, und dann wieder die 1. Räum alle vier Karten in einem Lauf ab.',
+      'Nichts passt? Nimm eine Karte vom Stapel, aber er hat nur 23. Dann räum Mond 6 ab.',
     ],
   },
   vegas: {

@@ -28,7 +28,7 @@ for (const [where, width, height] of [['a desktop', 1280, 720], ['a phone', 390,
     await page.getByRole('button', { name: 'Draw 3' }).click()
     expect(await row(page, 'Best time')).toEqual(['–', '–', '7:05'])
     await page.getByRole('button', { name: 'All', exact: true }).click()
-    expect(await row(page, 'Played')).toEqual(['11', '0', '0'])
+    expect(await row(page, 'Played')).toEqual(['11', '0', '0', '0', '0'])
     await expect(page.getByText('12 played, 7 won')).toBeVisible()
     await expect(page.getByText('Solvable deals only: Played: 1 · Won: 1 · worth 1,000 points')).toBeVisible()
     const fits = await page.getByRole('dialog').evaluate((e) => e.scrollWidth <= e.clientWidth)

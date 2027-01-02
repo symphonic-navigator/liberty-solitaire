@@ -17,6 +17,9 @@ interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox
 /** What a controller sends, which has no events of its own. */
 export const SKIP = 'skip-launch'
 
+/** What is said, by the number of towers. */
+const WON: Readonly<Record<number, 'wonTextOne' | 'wonTextThree' | 'wonTextEight'>> = { 1: 'wonTextOne', 3: 'wonTextThree', 8: 'wonTextEight' }
+
 /** The last card flies home before the posters grow. */
 const LANDING = 0.35
 
@@ -43,7 +46,7 @@ export function Win({ state, t, language, jukebox, sounds, symbols, played, onNe
   useEffect(() => {
     const houses = kind.towers(state.session.table)
     const length = launchLength(houses.length)
-    const cards = kind.board.homes.map((home) => document.querySelector(`[data-slot=${home}]`)!.getBoundingClientRect())
+    const cards = (kind.board.pads ?? kind.board.homes).map((home) => document.querySelector(`[data-slot=${home}]`)!.getBoundingClientRect())
     const c = canvas.current!.getContext('2d')!
     if (done) time.current = Math.max(time.current, length)
     let last = performance.now()
@@ -109,7 +112,7 @@ export function Win({ state, t, language, jukebox, sounds, symbols, played, onNe
       {done && (
         <div className="framed relative mx-4 mt-[30vh] px-8 py-7 text-center sm:px-14 sideways:mt-0 sideways:max-h-[96dvh] sideways:overflow-y-auto sideways:py-5" role="alertdialog" aria-label={t.wonTitle}>
           <h2 className="font-title text-4xl text-gold sm:text-6xl sideways:text-4xl">{t.wonTitle}</h2>
-          <p className="mt-3 text-lg sideways:mt-1">{t[kind.board.homes.length > 4 ? 'wonTextEight' : 'wonText']}</p>
+          <p className="mt-3 text-lg sideways:mt-1">{t[WON[kind.towers(state.session.table).length] ?? 'wonText']}</p>
           {state.vegas
             ? <p className={state.again ? 'mx-auto my-3 max-w-md text-gold' : 'my-3 font-title text-3xl sideways:my-1 text-gold'}>{state.chosen ? t.vegas.winChosen : state.again ? t.vegas.winAgain : dollars(cash, language)}</p>
             : gain

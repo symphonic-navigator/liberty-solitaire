@@ -27,10 +27,15 @@ function Drawing({ art }: { art: CardArt }) {
       <text x={text.x} y={text.y} fontSize={text.size} fontFamily="Limelight, Georgia, serif" fill={art.win} stroke={art.win} strokeWidth={text.stroke}>
         {art.label}
       </text>
+      {art.count && (
+        <text x={art.count.x} y={art.count.y} fontSize={art.count.size} fontFamily="Limelight, Georgia, serif" fill={art.win} stroke={art.win} strokeWidth="1">{art.count.text}</text>
+      )}
       <path d={art.mark} fill={art.win} />
     </svg>
   )
 }
 
-export const Front = memo(({ house, value, header }: { house: House; value: number; header: number }) => <Drawing art={artDeco(house, value, value, header)} />)
+export const Front = memo(({ house, value, header, numbers }: { house: House; value: number; header: number; numbers?: boolean }) => (
+  <Drawing art={artDeco(house, value, value, header, numbers)} />
+))
 export const Back = memo(() => <Drawing art={artDecoBack()} />)

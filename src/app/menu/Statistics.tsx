@@ -23,6 +23,9 @@ export function Statistics({ game, state, t, number, language }: PageProps) {
     ? records.map(({ kind, record }) => ({ name: kind.name, numbers: numbersOf(linesOf(record)) }))
     : LEVELS.map((level) => ({ name: t.levels[level], numbers: numbersOf(linesOf(one.record, mode, level)) }))
 
+  // On an upright phone the names of five games stand on end.
+  const crowded = columns.length > 3
+
   const orNone = (value: number | null, write: (n: number) => string) => (value === null ? '–' : write(value))
   const rows: [string, (n: Numbers) => string][] = [
     [t.played, (n) => number(n.played)],
@@ -62,7 +65,7 @@ export function Statistics({ game, state, t, number, language }: PageProps) {
       )}
       <table className="my-4 w-full border-collapse tabular-nums" data-testid="numbers">
         <thead>
-          <tr><td />{columns.map(({ name }) => <th key={name} scope="col" className="pb-1 pl-2 text-right text-base font-semibold text-gold">{name}</th>)}</tr>
+          <tr><td />{columns.map(({ name }) => <th key={name} scope="col" className="pb-1 pl-2 text-right align-bottom text-base font-semibold text-gold">{crowded ? <span className="inline-block max-sm:rotate-180 max-sm:[writing-mode:vertical-rl]">{name}</span> : name}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map(([name, write]) => (

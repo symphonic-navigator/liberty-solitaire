@@ -1,18 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
-import { PALETTE, sign } from '../art/art-deco/cards'
+import { PALETTE, sign, type TowerPart } from '../art/art-deco/cards'
 import type { Card, House, Move, Table as Cards } from '../engine/table'
 import { Back, Front } from './CardView'
 import { targetsOf, type CursorState } from './cursor'
 import { passNow, type Game, type GameState } from './game'
 import { kindOf } from './games'
 import type { Board } from './games/kind'
-import { cardName, type Texts } from './languages'
+import { cardName, say, type Texts } from './languages'
 import { pileName } from './tell'
 import { layOut, type Layout, type Place } from './layout'
 import { meant } from './reach'
 import { at, calm, dealDelay, dealTravel, lightUp, settle, travel, turn } from './motion'
 import type { Cue } from './sound/cues'
 import type { Sounds } from './sound/player'
+import { Tower } from './Towers'
 import type { View } from './view'
 
 const DOUBLE = 350 // ms between two taps
@@ -28,6 +29,7 @@ interface Held {
   readonly startX: number
   readonly startY: number
   readonly finger: boolean
+  readonly time: number
   moving: boolean
 }
 interface Shown extends Place {
@@ -52,12 +54,18 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
   const lastClick = useRef({ x: 0, y: 0, time: -DOUBLE })
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [target, setTarget] = useState<string | null>(null)
+  /** Where cards are cleared away: the one chosen by a click, which waits for its partner. */
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [lifting, setLifting] = useState<readonly { id: number; parts: readonly TowerPart[]; place: { x: number; y: number } }[]>([])
+  const lastSession = useRef(state.session)
   const layout = layOut(board, table, size.width, size.height, view)
   const hint = state.hint === 'none' ? null : state.hint
   const draws = hint && (hint.from === 'stock' || hint.to === 'stock')
   const hinted = hint && !draws ? table[hint.from]!.slice(-hint.count) : []
   const spot = cursor.visible && state.phase === 'playing' ? cursor.at : null
   const hand = spot && cursor.held
+  const grasped = hand ? spot.pile : (held.current?.from ?? chosen ?? hint?.from)
+  const open = hand ? hand.targets : chosen ? game.legalMoves().filter((m) => m.from === chosen).map((m) => m.to) : []
   const aim = target ?? hand?.to ?? (draws ? 'stock' : hint?.to)
   const under = spot?.count ? table[spot.pile]!.slice(-spot.count) : []
   const places = hand ? hover(board, under, hand.to, table, layout, size.height) : layout.cards
@@ -87,9 +95,17 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
     const fresh = state.dealt !== last.dealt
     lastDeal.current = { dealt: state.dealt, ...size }
     if (resized || fresh || [...places].some(([id, p]) => differs(shown.current.get(id), p))) settle(box.current!)
+    const before = lastSession.current
+    lastSession.current = state.session
+    const cleared = kind.board.liftsOff && !fresh && !calm() && state.session.at > before.at ? clearedBy(state.session, before.table) : null
+    if (cleared) {
+      const from = shown.current.get(cleared.ground)!
+      setLifting((all) => [...all, { id: performance.now(), parts: cleared.parts, place: { x: from.x, y: from.y } }])
+    }
     const order = fresh ? dealOrder(board, table) : null
     if (order) sounds.play(dealSounds(order.length, delay))
     for (const [pile, cards] of Object.entries(table)) {
+      if (!layout.piles[pile]) continue
       for (const card of cards) {
         if (held.current?.cards.some((c) => c.id === card.id)) continue
         const element = elements.current.get(card.id)!
@@ -118,7 +134,7 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
     held.current = null
     setTarget(null)
     for (const card of hand.cards) elements.current.get(card.id)!.classList.remove('held')
-    if (!hand.moving) return
+    if (!hand.moving) return drop ? tap(hand) : undefined
     const to = drop ? targetOf(hand, layout, shown.current, game) : null
     if (to && game.move(to)) return
     sounds.play([{ sound: 'put', gain: 0.6 }])
@@ -132,10 +148,28 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
     }
   }
 
+  /** Does at once what leaves no choice. Otherwise the card is chosen, and the next one clicked is its partner. */
+  const tap = ({ from: pile, startX: x, startY: y, time }: Held) => {
+    if (!kind.clears) return
+    const go = (move: Move) => {
+      const done = game.move(move)
+      if (done) lastClick.current = { x, y, time }
+      return done
+    }
+    const moves = game.legalMoves().filter((m) => m.from === pile && m.to !== 'stock')
+    if (chosen === pile) return setChosen(null)
+    if (chosen && moves.some((m) => m.to === chosen) && go({ from: chosen, to: pile, count: 1 })) return
+    // One partner goes at once only for those who have asked for it: whoever taps both would hit the card beneath with the second tap.
+    if (moves.length === 1 && (state.settings.oneClick || board.homes.includes(moves[0]!.to))) return void go(moves[0]!)
+    if (moves.length) sounds.play([{ sound: 'pick' }])
+    setChosen(moves.length ? pile : null)
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !held.current) return
+      if (e.key !== 'Escape' || !(held.current || chosen)) return
       e.preventDefault() // This press has done its job and opens no menu.
+      setChosen(null)
       letGo(false)
     }
     addEventListener('keydown', onKey, true)
@@ -144,7 +178,10 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
   // A phone was turned, or the window changed: the finger is somewhere else on the table now.
   useLayoutEffect(() => letGo(false), [size])
   // A move by key or by auto-resolve takes the cards out of the hand.
-  useLayoutEffect(() => letGo(false), [state.session])
+  useLayoutEffect(() => {
+    letGo(false)
+    setChosen(null)
+  }, [state.session, cursor.visible])
 
   /** What lies under the pointer once everything has landed: a card in flight never blocks what is below it. */
   const press = (e: PointerEvent) => {
@@ -152,32 +189,34 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
     if (e.button !== 0 || held.current) return
     const { left, top } = box.current!.getBoundingClientRect()
     const hit = pileAt(table, layout, view, e.clientX - left, e.clientY - top)
-    if (!hit) return
+    if (!hit) return setChosen(null)
     const { pile, card } = hit
     if (pile === 'stock') {
       lastClick.current.time = -DOUBLE
       return void game.draw()
     }
-    if (!card) return
+    if (!card) return setChosen(null)
     const cards = table[pile]!.slice(table[pile]!.indexOf(card))
+    // The card right beneath the top of the waste has no partner but that one.
+    if (kind.clears && cards.length === 2 && game.move({ from: pile, to: pile, count: 1 })) return setChosen(null)
     const time = e.timeStamp
     const finger = e.pointerType === 'touch'
     // A finger covers a small card while it drags, so on a touch screen one tap is where everybody starts.
-    const oneClick = state.settings.oneClick ?? finger
-    if (oneClick) {
+    const oneClick = !kind.clears && (state.settings.oneClick ?? finger)
+    if (oneClick || kind.clears) {
       // The second half of a double click would move what the first one has set free.
       const { x, y, time: before } = lastClick.current
       if (time - before < DOUBLE && Math.hypot(e.clientX - x, e.clientY - y) < (finger ? FINGER_AGAIN : SLACK)) return
-      tapped.current = { pointer: e.pointerId, pile, card, x: e.clientX, y: e.clientY }
+      if (oneClick) tapped.current = { pointer: e.pointerId, pile, card, x: e.clientX, y: e.clientY }
     }
     const twice = lastTap.current.id === card.id && time - lastTap.current.time < DOUBLE
     lastTap.current = twice ? { id: -1, time: 0 } : { id: card.id, time }
     if (twice && !oneClick && game.quickMove(pile, cards.length)) return
-    if (!kind.canTake(table, pile, cards.length) || state.phase !== 'playing') return
+    if (!kind.canTake(table, pile, cards.length) || state.phase !== 'playing') return setChosen(null)
     settle(box.current!)
     sounds.stopDealing()
     box.current!.setPointerCapture(e.pointerId)
-    held.current = { pointer: e.pointerId, from: pile, cards, startX: e.clientX, startY: e.clientY, finger, moving: false }
+    held.current = { pointer: e.pointerId, from: pile, cards, startX: e.clientX, startY: e.clientY, finger, time, moving: false }
   }
 
   const drag = (e: PointerEvent) => {
@@ -229,7 +268,12 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
   const frame = spot && { ...(first ?? layout.piles.stock!), long: first ? places.get(under.at(-1)!.id)!.y - first.y : 0 }
   const words = spot && [under[0] && cardName(t, under[0]), pileName(t, board, hand ? hand.to : spot.pile)].filter(Boolean).join(', ')
   const piles = Object.entries(layout.piles)
-  const byId = Object.entries(table).flatMap(([pile, cards]) => cards.map((card, i) => ({ pile, card, count: cards.length - i })))
+  const turnsLeft = state.lesson ? 0 : kind.turnsLeft?.(table)
+  // A cleared peak leaves its tower standing until all of them lift off.
+  const pads = board.pads && board.pads.length > 1 && !state.lesson ? board.pads : []
+  const standing = pads.flatMap((pad, i) => (table[pad]!.length ? [] : [{ pad, house: kind.towers(table)[i]! }]))
+  // A pile without a place on the table only counts something.
+  const byId = Object.entries(table).filter(([pile]) => layout.piles[pile]).flatMap(([pile, cards]) => cards.map((card, i) => ({ pile, card, count: cards.length - i })))
   byId.sort((a, b) => a.card.id - b.card.id)
   const side = { width: layout.cardWidth, height: layout.cardHeight }
 
@@ -249,7 +293,7 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
       data-testid="table"
     >
       {piles.map(([pile, place]) => (
-        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} stock={pile !== 'stock' || board.stockBy ? null : spent ? 'spent' : 'turns'} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
+        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} stock={pile !== 'stock' || board.stockBy || turnsLeft === 0 ? null : spent ? 'spent' : 'turns'} lit={aim === pile} open={open.includes(pile)} empty={!table[pile]!.length} seat={!!board.seats && board.columns.includes(pile)} size={side} place={aim === pile || open.includes(pile) ? litPlace(pile, targetCards(table, pile, grasped), layout) : place} />
       ))}
       {byId.map(({ pile, card, count }) => (
         <div
@@ -258,7 +302,7 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
             if (element) elements.current.set(card.id, element)
             return () => void elements.current.delete(card.id)
           }}
-          className={`card ${card.faceUp && kind.canTake(table, pile, count) ? 'can-take' : ''} ${pile === 'stock' ? 'cursor-pointer' : ''} ${hinted.includes(card) ? 'hinted' : ''} ${hand && under.includes(card) ? 'held' : ''}`}
+          className={`card ${pile === chosen ? 'chosen-card' : ''} ${card.faceUp && kind.canTake(table, pile, count) ? 'can-take' : ''} ${pile === 'stock' ? 'cursor-pointer' : ''} ${hinted.includes(card) ? 'hinted' : ''} ${hand && under.includes(card) ? 'held' : ''}`}
           style={side}
           data-card={card.id}
           data-pile={pile}
@@ -269,11 +313,20 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
           <div className="card-shadow" />
           <div className="card-side" data-side="back" style={{ visibility: card.faceUp ? 'hidden' : 'visible' }}><Back /></div>
           <div className="card-side" data-side="front" style={{ visibility: card.faceUp ? 'visible' : 'hidden' }}>
-            <Front house={card.house} value={card.value} header={layout.header} />
+            <Front house={card.house} value={card.value} header={layout.header} numbers={board.numbers} />
           </div>
           <div className="card-side pointer-events-none bg-[#fff1cf] opacity-0" data-side="light" />
         </div>
       ))}
+      {size.width > 0 && standing.map(({ house, pad }) => <Tower key={pad} parts={[{ house, floors: 13 }]} size={side} place={{ x: layout.piles[pad]!.x, y: layout.piles[pad]!.y }} />)}
+      {lifting.map(({ id, parts, place }) => (
+        <Tower key={id} parts={parts} size={side} place={place} onGone={() => setLifting((all) => all.filter((tower) => tower.id !== id))} />
+      ))}
+      {!!turnsLeft && layout.piles.stock && (
+        <p className="pointer-events-none absolute top-0 left-0 z-800 rounded-full border border-gold bg-night px-2 pt-0.5 text-sm/5 text-gold" style={{ transform: at({ x: layout.piles.stock.x + side.width * 0.1, y: layout.piles.stock.y + side.height - 30 }) }} title={say(t.turnsLeft, { n: turnsLeft })} data-testid="turns-left">
+          <span aria-hidden="true">↻ {turnsLeft}</span><span className="sr-only">{say(t.turnsLeft, { n: turnsLeft })}</span>
+        </p>
+      )}
       {frame && size.width > 0 && (
         <div
           className="cursor"
@@ -288,7 +341,7 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
 
 /** Cards in the hand lie a little askew over their goal, so that what is below can still be read. */
 function hover(board: Board, cards: readonly Card[], to: string, table: Cards, layout: Layout, height: number): ReadonlyMap<number, Place> {
-  const goal = litPlace(to, table[to]!, layout)
+  const goal = litPlace(to, table[to]!.filter((card) => !cards.includes(card)), layout)
   const onColumn = board.columns.includes(to) && table[to]!.length > 0
   const home = cards.map((c) => layout.cards.get(c.id)!)
   const long = home.at(-1)!.y - home[0]!.y
@@ -301,6 +354,19 @@ function hover(board: Board, cards: readonly Card[], to: string, table: Cards, l
 
 const isHouse = (pile: string): pile is House => pile in PALETTE && pile !== 'back'
 
+/** The cards of a pile as somebody sees them who holds its top card: then it stands for the one beneath. */
+const targetCards = (table: Cards, pile: string, from: string | undefined) => (pile === from ? table[pile]!.slice(0, -1) : table[pile]!)
+
+/** What the last move cleared, as one tower, and the card on whose place it stands. The higher card is the ground. */
+function clearedBy({ table, played, at }: GameState['session'], before: Cards): { parts: TowerPart[]; ground: number } | null {
+  const { move, steps } = played[at - 1]!
+  const count = steps.reduce((sum, step) => sum + (step.kind === 'move' && step.to === 'gone' ? step.count : 0), 0)
+  if (!count) return null
+  const cards = table.gone!.slice(-count).sort((a, b) => b.value - a.value)
+  const goal = move.to === 'gone' ? cards[0]! : before[move.to]?.at(-1) ?? cards[0]!
+  return { parts: cards.map(({ house, value }) => ({ house, floors: value })), ground: goal.id }
+}
+
 /** Where the cards come from when they are dealt: the stock, or from above the table where there is none. */
 const source = ({ piles, cardWidth, cardHeight }: Layout, width: number) => piles.stock ?? { x: (width - cardWidth) / 2, y: -cardHeight }
 
@@ -311,12 +377,15 @@ function pileAt(table: Cards, layout: Layout, view: View, x: number, y: number):
   const beside = view === 'table' ? 0 : layout.gap / 2
   const inside = (place: { x: number; y: number }) =>
     x >= place.x - beside && x < place.x + layout.cardWidth + beside && y >= place.y && y < place.y + layout.cardHeight
+  let empty: string | null = null
+  // Cards of a pyramid overlap, so what lies on top counts.
+  let hit: { pile: string; card: Card } | null = null
   for (const [pile, place] of Object.entries(layout.piles)) {
     const card = table[pile]!.findLast((c) => inside(layout.cards.get(c.id)!))
-    if (card) return { pile, card }
-    if (inside(place)) return { pile }
+    if (card && (!hit || layout.cards.get(card.id)!.z > layout.cards.get(hit.card.id)!.z)) hit = { pile, card }
+    else if (!card && !empty && inside(place)) empty = pile
   }
-  return null
+  return hit ?? (empty ? { pile: empty } : null)
 }
 
 /** One tick for each card that comes down. Without motion they are all there at once. */
@@ -368,16 +437,18 @@ interface SlotProps {
   /** The held card may go here as well. */
   open: boolean
   empty: boolean
+  /** A place in a pyramid. Once it is empty, nothing can lie there any more. */
+  seat: boolean
   size: { width: number; height: number }
   place: { x: number; y: number }
 }
 
-function Slot({ pile, name, stock, lit, open, empty, size, place }: SlotProps) {
+function Slot({ pile, name, stock, lit, open, empty, seat, size, place }: SlotProps) {
   const house = isHouse(pile) ? pile : undefined
   const marked = lit || open
   return (
     <div
-      className={`absolute left-0 top-0 rounded-[5%/3.4%] border-2 ${lit ? 'border-petrol shadow-[0_0_0_5px_#96e6da]' : open ? 'border-petrol/70 shadow-[0_0_12px_2px_#96e6da88]' : 'border-bronze/70'} ${pile === 'stock' ? 'cursor-pointer' : ''}`}
+      className={`absolute left-0 top-0 rounded-[5%/3.4%] border-2 ${lit ? 'border-petrol shadow-[0_0_0_5px_#96e6da]' : open ? 'border-petrol/70 shadow-[0_0_12px_2px_#96e6da88]' : seat ? 'border-transparent' : 'border-bronze/70'} ${pile === 'stock' ? 'cursor-pointer' : ''}`}
       style={{ ...size, transform: at(place), zIndex: marked ? 900 : 0, background: 'none', pointerEvents: marked ? 'none' : 'auto' }}
       role="group"
       aria-label={name}

@@ -68,8 +68,25 @@ function beside(board: Board, table: Table, piles: readonly string[], from: stri
   return row.find((pile) => sign * (x(pile) - x(from)) > 0) ?? row[0] ?? from
 }
 
+/** Where cards have seats of their own there are no columns to go along, so the nearest place in that direction is next. */
+function toward(board: Board, table: Table, places: readonly Place[], at: Place, direction: Direction): Place {
+  const here = pointOf(board, table, at)
+  const level = direction === 'left' || direction === 'right'
+  const sign = direction === 'right' || direction === 'down' ? 1 : -1
+  const others = places.filter((p) => !same(p, at)).map((place) => {
+    const { x, y } = pointOf(board, table, place)
+    const [along, across] = level ? [x - here.x, y - here.y] : [y - here.y, x - here.x]
+    return { place, along: along * sign, across: Math.abs(across) }
+  })
+  const ahead = others.filter(({ along }) => along > 1)
+  // To the sides it goes around the edge, so that every place can be reached.
+  const from = ahead.length || !level ? ahead : others.map((o) => ({ ...o, along: o.along + 10_000 }))
+  return closest(from, ({ along, across }) => along + 2 * across)?.place ?? at
+}
+
 /** One step from place to place. Without a place in that direction it stays. */
 export function step(board: Board, table: Table, places: readonly Place[], at: Place, direction: Direction): Place {
+  if (board.seats) return toward(board, table, places, at, direction)
   const here = pointOf(board, table, at)
   const upper = inUpperRow(board, at.pile)
   const row = places.filter((p) => inUpperRow(board, p.pile) === upper)
@@ -191,6 +208,13 @@ export class Cursor {
     const { at, held } = this.state
     if (!held) return this.set({ at: step(this.board, this.table, this.places, at!, direction) })
     const { targets, to } = held
+    if (this.board.seats) {
+      // All targets in turn, from left to right.
+      const point = (to: string) => pointOf(this.board, this.table, { pile: to, count: Math.min(this.table[to]!.length, at!.pile === to ? 2 : 1) })
+      const row = targets.toSorted((a, b) => point(a).x - point(b).x || point(a).y - point(b).y)
+      const by = direction === 'right' || direction === 'down' ? 1 : row.length - 1
+      return this.set({ held: { targets, to: row[(row.indexOf(to) + by) % row.length]! } })
+    }
     const rowOf = (upper: boolean) => targets.filter((t) => inUpperRow(this.board, t) === upper)
     let next = to
     if (direction === 'left' || direction === 'right') next = beside(this.board, this.table, targets, to, direction)
@@ -205,6 +229,10 @@ export class Cursor {
     if (!at!.count) return void this.game.draw()
     if (held) return void this.game.move({ from: at!.pile, to: held.to, count: at!.count })
     const targets = targetsOf(this.game.kind, this.board, this.table, this.game.legalMoves(), at!)
+    // Cleared alone, or onto the one pile there is: nothing to aim at.
+    if (this.game.kind.clears && targets.length === 1 && this.board.homes.includes(targets[0]!)) {
+      return void this.game.move({ from: at!.pile, to: targets[0]!, count: at!.count })
+    }
     if (targets.length) this.set({ held: { targets, to: targets[0]! } })
   }
 
