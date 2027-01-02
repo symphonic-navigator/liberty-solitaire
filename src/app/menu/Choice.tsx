@@ -19,7 +19,7 @@ export function Choice<T extends string | number | boolean | null>({ title, name
         {options.map((option) => (
           <button
             key={String(option.value)}
-            className={`button px-1! text-base/tight ${option.note ? 'py-2' : ''} ${option.value === value ? 'chosen' : ''}`}
+            className={`button px-1! text-base/tight ${across > 2 ? 'upright:text-sm/tight upright:tracking-tight' : ''} ${option.note ? 'py-2' : ''} ${option.value === value ? 'chosen' : ''}`}
             aria-pressed={option.value === value}
             onClick={() => onChoose(option.value)}
           >

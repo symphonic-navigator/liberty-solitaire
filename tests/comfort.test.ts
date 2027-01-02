@@ -5,7 +5,7 @@ import { KINDS } from '../src/app/games'
 import { handed } from '../src/app/games/kind'
 import { texts } from '../src/app/languages'
 import { timeText } from '../src/app/names'
-import { readTable, tellOf } from '../src/app/tell'
+import { pileName, readTable, tellOf } from '../src/app/tell'
 import { randomSource } from '../src/engine/random'
 import { applySteps, type Move } from '../src/engine/table'
 import { firstWinByClicks } from './support/clicks'
@@ -171,8 +171,9 @@ describe('words for a screen reader', () => {
     game.switchTo(id)
     const all = readTable(t, game.board, game.state.session.table)
     expect(all).not.toMatch(/undefined|[{}]/)
-    expect(all.startsWith('Column 1')).toBe(true)
-    expect(readTable(t, game.board, game.state.session.table, game.board.columns[2]).startsWith('Column 3')).toBe(true)
+    const open = game.board.columns.filter((pile) => game.state.session.table[pile]!.at(-1)?.faceUp)
+    expect(all.startsWith(`${pileName(t, game.board, open[0]!)}: `)).toBe(true)
+    expect(readTable(t, game.board, game.state.session.table, open[2]).startsWith(`${pileName(t, game.board, open[2]!)}: `)).toBe(true)
   })
   it('never give away a hidden card', () => {
     const game = start()

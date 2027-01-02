@@ -40,14 +40,17 @@ const STARS = Array.from({ length: 8 }, (_, tower) => {
 export function drawLaunch(c: CanvasRenderingContext2D, t: number, width: number, height: number, houses: readonly House[], cards: readonly Box[]) {
   c.clearRect(0, 0, width, height)
   const grown = lift(part(t, 0, GROW))
-  const scale = height / TALL
-  const share = 1 / houses.length
+  // Eight posters side by side would be mere strips on a phone held upright.
+  const rows = houses.length > 4 && width < height * 0.75 ? 2 : 1
+  const across = houses.length / rows
+  const scale = height / rows / TALL
+  const share = 1 / across
   houses.forEach((house, i) => {
-    const from = cards[i] ?? { x: width * (i + 0.5) * share, y: height / 2, width: 0, height: 0 }
-    const x = mix(from.x, width * i * share, grown)
-    const y = mix(from.y, 0, grown)
+    const from = cards[i] ?? { x: width * ((i % across) + 0.5) * share, y: height / 2, width: 0, height: 0 }
+    const x = mix(from.x, width * (i % across) * share, grown)
+    const y = mix(from.y, (Math.floor(i / across) * height) / rows, grown)
     const w = mix(from.width, width * share, grown)
-    const h = mix(from.height, height, grown)
+    const h = mix(from.height, height / rows, grown)
     c.save()
     c.beginPath()
     c.rect(x, y, w, h)
@@ -56,22 +59,23 @@ export function drawLaunch(c: CanvasRenderingContext2D, t: number, width: number
     // While it grows, the poster is drawn small, as on the card.
     const s = mix(Math.max(from.height, 1) / TALL, scale, grown)
     c.scale(s, s)
-    poster(c, house, i, igniteAt(i, houses.length), t, w / s, h / s)
+    poster(c, house, i, igniteAt(i, houses.length), t, w / s, h / s, houses.length === 1)
     c.restore()
   })
 }
 
-function poster(c: CanvasRenderingContext2D, house: House, i: number, fire: number, t: number, w: number, h: number) {
+function poster(c: CanvasRenderingContext2D, house: House, i: number, fire: number, t: number, w: number, h: number, alone: boolean) {
   const colour = PALETTE[house]
   const off = fire + BURN
   const middle = w / 2
   const ground = h - 54
-  const size = Math.min(1.95, w / 190)
+  // A tower that starts alone fills the screen, and its sign hangs behind the spire.
+  const size = Math.min(alone ? 2.6 : 1.95, w / 190)
   const flight = 120 * Math.max(0, t - off) ** 2.1
   const night = 0.9 * part(t, off + 0.5, off + 2)
   const sky = lift(part(t, off + 0.8, off + 2))
   const signY = h * 0.3
-  const signSize = Math.min(120, w * 0.34)
+  const signSize = Math.min(alone ? 190 : 120, w * 0.34)
 
   const fill = (path: string, style: string) => { c.fillStyle = style; c.fill(new Path2D(path)) }
   const faded = (alpha: number, draw: () => void) => { c.globalAlpha = clamp(alpha); draw(); c.globalAlpha = 1 }

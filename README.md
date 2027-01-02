@@ -11,8 +11,8 @@ king. Win, and the four towers lift off.
 
 ## State
 
-Three games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, and **Spider** with one or two houses. Each
-has a short tutorial, which FreeCell and Spider offer at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
+Five games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, **Spider** with one or two houses, **Pyramid**
+and **TriPeaks**. Each offers a short tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
 Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
 
@@ -31,22 +31,26 @@ The game ships with a [list of 18,000 deals](src/app/deals/klondike.json). A sol
 proved that there is none. The level comes from a simulated player who sees only what you see and plays each winnable deal 400
 times: the more often it gets stuck, the harder the deal. "Solvable deals only" leaves the unwinnable ones out, without points.
 
-In FreeCell and Spider every deal we hand out can be won, and a solver has found the win. That leaves out very little: FreeCell
-deals without a win are extremely rare. In Spider the solver knows the hidden cards, you don't, and deals it couldn't crack are
+**Pyramid** works the same way, with the same odds and the points of draw 1, and a [list of 9,000 deals](src/app/deals/pyramid.json).
+Its stock can be gone through three times.
+
+In FreeCell, Spider and TriPeaks every deal we hand out can be won, and a solver has found the win. That leaves out very little: FreeCell
+deals without a win are extremely rare, and in TriPeaks it is about 1 in 33. In Spider the solver knows the hidden cards, you don't, and deals it couldn't crack are
 missing from the list.
 
-| Level | FreeCell | Spider, one house | Spider, two houses |
+| Level | FreeCell, TriPeaks | Spider, one house | Spider, two houses |
 |---|---|---|---|
 | Easy | 1,000 points | 1,000 | 2,000 |
 | Medium | 1,500 | 1,500 | 3,000 |
 | Hard | 2,500 | 2,500 | 5,000 |
 
-There are 9,000 deals for FreeCell and 6,000 for Spider. Their levels come from simulated players too; each level is a third of all
+There are 9,000 deals each for FreeCell and TriPeaks and 6,000 for Spider. Their levels come from simulated players too; each level is a third of all
 deals measured.
 
-`pnpm rate` makes Klondike's list anew, `pnpm rate:more freecell` and `pnpm rate:more spider` the others, with the same result every
-time. Klondike takes about half an hour on four cores. `pnpm challenges klondike` makes the list of its daily challenges. A list that has been
-published is only ever added to at its end, or a day would no longer be the same for everybody.
+`pnpm rate` makes Klondike's list anew, `pnpm rate:more` with `freecell`, `spider`, `pyramid` or `tripeaks` the others, with the same
+result every time. Klondike takes about half an hour on four cores. `pnpm challenges klondike` makes the list of its daily
+challenges, and likewise for the others. A list that has been published is only ever added to at its end, or a day would no longer be the
+same for everybody.
 
 ## Vegas
 
@@ -90,6 +94,8 @@ Every deal has a code, which you can type in, or pass on as a link:
 | `V1-20417`, `V3-20417` | Klondike by Vegas rules, with the same cards as `K1` and `K3` |
 | `F-20417` | FreeCell |
 | `S1-20417`, `S2-20417` | Spider, one or two houses |
+| `P-20417` | Pyramid |
+| `T-20417` | TriPeaks |
 
 [#K3-20417](https://symphonic-navigator.github.io/liberty-solitaire/#K3-20417) opens that deal. The number goes from 1 to 4,294,967,295 and
 always means the same cards. A deal that you choose brings no points and no Vegas money, and nobody has checked whether it can be won.
@@ -102,7 +108,7 @@ or text. Loading it, here or on another device, adds what is missing and never d
 ## Sound
 
 Every sound is computed by the [synthesizer in the game](src/app/sound/synth.ts), no recordings. A card that goes to its foundation plays
-a note, higher with each floor of its tower, and the notes follow the key of the song that is playing. Music and sounds have
+a note, higher with each floor of its tower; in TriPeaks the notes climb with every card of a run. The notes follow the key of the song that is playing. Music and sounds have
 separate volumes in the menu; 0 is off.
 
 ## Controls
@@ -111,6 +117,8 @@ separate volumes in the menu; 0 is off.
 |---|---|---|---|
 | move a card or a run | drag | arrow keys, Enter | D-pad or left stick, A |
 | send a card to its foundation; in Spider, a card or run to the best column | double click, double tap | Enter twice | A twice |
+| Pyramid: take a pair | click both, or drag one onto the other | Enter, arrows to the partner, Enter | A, D-pad, A |
+| TriPeaks: take a card; Pyramid: an Architect | click | Enter | A |
 | put a held card back | | Esc | B |
 | draw; in Spider, deal a row | click on the stock | Space | X |
 | hint: the best move by the cards you can see; when a game only looks stuck, the way on | button | H | Y |
@@ -125,6 +133,14 @@ others. The game shows the symbols of the controller you hold: Xbox, PlayStation
 only after its first press, so press any button once.
 
 Opened in two windows, the game plays in one of them: stepping in closes the lift doors of the other.
+
+## On a phone
+
+Upright and on its side the game has a table of its own: value and house on the cards are about twice as large, the cards use the
+whole width, and on its side the buttons move to the edges. One tap sends a card to its most likely place, dragging works too, and
+*Comfort* in the menu changes that. It applies by itself when the shorter side of the window is under 500 pixels.
+
+Tested so far in Chromium at phone sizes only. Safari, Firefox and real phones are still to be checked.
 
 ## Development
 

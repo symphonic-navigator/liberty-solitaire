@@ -10,7 +10,9 @@ import type { Draw } from '../src/rules/klondike/rules'
 import type { Houses } from '../src/rules/spider/rules'
 import { winsOf as winsOfFreecell } from '../src/solver/freecell/player'
 import { winsOf as winsOfKlondike } from '../src/solver/player'
+import { winsOf as winsOfPyramid } from '../src/solver/pyramid/player'
 import { winsOf as winsOfSpider } from '../src/solver/spider/player'
+import { winsOf as winsOfTripeaks } from '../src/solver/tripeaks/player'
 import { dealOf, DEALS_PER_ENTRY, GOAL_KINDS, type Entry } from '../src/app/challenges/list'
 import { progressOf, type Goal } from '../src/app/challenges/goals'
 import { LEVELS } from '../src/app/deals/list'
@@ -25,16 +27,22 @@ interface Recipe {
   readonly winsOf: (table: Table, deal: number, mode: number) => Move[][]
   readonly limit: number
   readonly parts: readonly number[]
+  /** Limits are multiples of this. Short games need finer ones. */
+  readonly round: number
+  /** So many games the simulated player plays. */
+  readonly games: (mode: number) => number
   /** Whether wins are so rare that no limit can be measured. */
   readonly rare: (mode: number, level: number) => boolean
 }
-const RECIPES: Partial<Record<GameId, Recipe>> = {
+const RECIPES: Record<GameId, Recipe> = {
   klondike: {
-    winsOf: (table, deal, mode) => winsOfKlondike(table, { draw: mode as Draw }, deal), limit: 200_000,
+    winsOf: (table, deal, mode) => winsOfKlondike(table, { draw: mode as Draw }, deal), limit: 200_000, round: 5, games: () => 400,
     parts: [3, 4, 5, 6, 7], rare: (mode, level) => mode === 3 && level === 2,
   },
-  freecell: { winsOf: (table, deal) => winsOfFreecell(table, deal), limit: 100_000, parts: [3, 4, 5, 6, 7], rare: () => false },
-  spider: { winsOf: (table, deal, mode) => winsOfSpider(table, mode as Houses, deal), limit: 1_000_000, parts: [2, 3, 4], rare: () => false },
+  freecell: { winsOf: (table, deal) => winsOfFreecell(table, deal), limit: 100_000, round: 5, games: () => 100, parts: [3, 4, 5, 6, 7], rare: () => false },
+  spider: { winsOf: (table, deal, mode) => winsOfSpider(table, mode as Houses, deal), limit: 1_000_000, round: 5, games: (mode) => (mode === 1 ? 100 : 60), parts: [2, 3, 4], rare: () => false },
+  pyramid: { winsOf: (table, deal) => winsOfPyramid(table, deal), limit: 1_000_000, round: 1, games: () => 200, parts: [3, 4, 5], rare: () => false },
+  tripeaks: { winsOf: (table, deal) => winsOfTripeaks(table, deal), limit: 1_000_000, round: 1, games: () => 200, parts: [2], rare: () => false },
 }
 const id = (isMainThread ? process.argv[2] : workerData) as GameId
 const kind = kindOf(id)
@@ -99,7 +107,7 @@ function goalFor(table: Table, deal: number, { mode, goal, n }: Wish, known: rea
     if (known.length < ENOUGH) return null
     const median = shortest[shortest.length >> 1]!.length
     const proof = shorten(table, shortest[0]!, mode)
-    const most = Math.ceil((proof.length + (median - proof.length) / 3) / 5) * 5
+    const most = Math.ceil((proof.length + (median - proof.length) / 3) / recipe.round) * recipe.round
     const wish: Goal = { kind: 'moves', most }
     const end = replay(table, proof, mode)!
     return most < median && progressOf(kind, wish, end, proof.length).reached ? wish : null
@@ -125,17 +133,18 @@ function entry(index: number, wish: Wish, cuts: { easy: number; medium: number }
 }
 
 // As the levels were cut for the normal lists, so that "hard" means the same.
-const LISTS: Partial<Record<GameId, () => Promise<unknown>>> = {
+const LISTS: Record<GameId, () => Promise<unknown>> = {
   klondike: () => import('../src/app/deals/klondike.json', { with: { type: 'json' } }),
   freecell: () => import('../src/app/deals/freecell.json', { with: { type: 'json' } }),
   spider: () => import('../src/app/deals/spider.json', { with: { type: 'json' } }),
+  pyramid: () => import('../src/app/deals/pyramid.json', { with: { type: 'json' } }),
+  tripeaks: () => import('../src/app/deals/tripeaks.json', { with: { type: 'json' } }),
 }
-const GAMES = (mode: number) => (id === 'klondike' ? 400 : id === 'spider' && mode === 2 ? 60 : 100)
 
 if (!isMainThread) {
   const list = ((await LISTS[id]!()) as { default: Record<number, { cuts: { easy: number; medium: number } }> }).default
   const all = wishes()
-  parentPort!.on('message', (i: number) => parentPort!.postMessage(entry(i, all[i]!, list[all[i]!.mode]!.cuts, GAMES(all[i]!.mode))))
+  parentPort!.on('message', (i: number) => parentPort!.postMessage(entry(i, all[i]!, list[all[i]!.mode]!.cuts, recipe.games(all[i]!.mode))))
 } else {
   const most = Number(process.argv[3] ?? ENTRIES)
   const out: Entry[] = []

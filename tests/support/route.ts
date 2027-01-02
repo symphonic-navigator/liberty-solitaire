@@ -27,7 +27,8 @@ export function route(game: Game, cursor: Cursor, move: Move): Press[] {
     if (nameOf(place) === nameOf({ pile: move.from, count: move.count })) {
       path.forEach(press)
       press('press')
-      for (let i = 0; cursor.state.held!.to !== move.to && i < 8; i++) press('right')
+      if (!cursor.state.held) return presses // Done at once, where there was nothing to choose.
+      for (let i = 0; cursor.state.held.to !== move.to && i < 12; i++) press('right')
       press('press')
       return presses
     }

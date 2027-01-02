@@ -22,7 +22,7 @@ const dayWith = (game: GameId, goal: (typeof GOAL_KINDS)[number]) => dayAt(LISTS
 /** A win of the solver, as somebody would play it. */
 function winOf(game: Game): readonly Move[] {
   const { mode, session } = game.state
-  const search = game.kind.searchWin(session.table, mode, 200_000)
+  const search = game.kind.searchWin(session.table, mode, 1_000_000)
   let step = search.next()
   while (!step.done) step = search.next()
   if (step.value.answer !== 'yes') throw new Error('no win')
@@ -85,6 +85,14 @@ describe('the list', () => {
         [
           "spider",
           -886911153,
+        ],
+        [
+          "pyramid",
+          -294335896,
+        ],
+        [
+          "tripeaks",
+          1769369409,
         ],
       ]
     `)

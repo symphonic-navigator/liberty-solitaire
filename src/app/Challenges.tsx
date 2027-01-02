@@ -69,8 +69,8 @@ export function Challenges({ state, t, language, first, onPlay, onClose }: Props
               const label = [dayText(on, language), on === today && texts.today, all ? texts.all : done.length > 0 && say(texts.count, { done: done.length, all: CHALLENGED.length })]
               return (
                 <button
-                  key={on} disabled={!isOpen(on, today)} aria-pressed={on === day} aria-label={label.filter(Boolean).join(', ')} onClick={() => choose(on)}
-                  className={`button relative h-13 px-0! pb-3 ${on === day ? 'chosen' : ''} ${on === today ? 'underline underline-offset-4' : ''}`}
+                  key={on} data-focus={on === day || undefined} disabled={!isOpen(on, today)} aria-pressed={on === day} aria-label={label.filter(Boolean).join(', ')} onClick={() => choose(on)}
+                  className={`button relative h-13 px-0! pb-3 sideways:h-10 sideways:text-base/none ${on === day ? 'chosen' : ''} ${on === today ? 'underline underline-offset-4' : ''}`}
                 >
                   {Number(on.slice(8))}
                   <svg viewBox="-20 0 40 12" className="absolute inset-x-0 bottom-1 mx-auto h-3" fill="currentColor" aria-hidden="true">

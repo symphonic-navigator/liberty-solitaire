@@ -8,17 +8,18 @@ import { route, type Press } from '../support/route'
 
 // Everything that every game but Klondike has to do in a real browser. Klondike has tests of its own.
 const NEW = KINDS.filter((kind) => kind.id !== 'klondike')
-const DEAL = 1
+const DEALS: Partial<Record<Kind['id'], number>> = { pyramid: 2 }
+const dealOf = ({ id }: Kind) => DEALS[id] ?? 1
 const KEYS: Record<Press, string> = { press: 'Enter', draw: 'Space', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
 
 /** The moves that win, up to where the game offers to finish by itself. */
 function winning(kind: Kind): Move[] {
-  const search = kind.searchWin(kind.deal(DEAL, 1), 1, 1_000_000)
+  const search = kind.searchWin(kind.deal(dealOf(kind), 1), 1, 1_000_000)
   let step = search.next()
   while (!step.done) step = search.next()
   if (step.value.answer !== 'yes') throw new Error('The solver found no win')
   const moves: Move[] = []
-  let table = kind.deal(DEAL, 1)
+  let table = kind.deal(dealOf(kind), 1)
   for (const move of step.value.moves) {
     if (kind.finish(table, 1)) break
     moves.push(move)
@@ -40,7 +41,7 @@ async function open(page: Page, { id, version }: Kind, more: object = {}) {
     if (localStorage.getItem('liberty-solitaire/settings')) return
     localStorage.setItem('liberty-solitaire/settings', JSON.stringify({ game: id, [id!]: { taught: true } }))
     localStorage.setItem(`liberty-solitaire/${id}/game`, game!)
-  }, [id, JSON.stringify({ rules: id, version, deal: DEAL, mode: 1, level: 'easy', counted: false, at: 0, moves: [], ...more })])
+  }, [id, JSON.stringify({ rules: id, version, deal: dealOf({ id, version } as Kind), mode: 1, level: 'easy', counted: false, at: 0, moves: [], ...more })])
   await page.goto('/')
   await enter(page)
   return errors
@@ -59,8 +60,20 @@ async function drag(page: Page, table: Table, { from, to, count }: Move) {
   await page.mouse.move(b.x + grip.x + 3, b.y + grip.y + 8, { steps: 3 })
   await page.mouse.up()
 }
-/** One move by mouse. */
-async function byMouse(page: Page, table: Table, move: Move) {
+async function click(page: Page, table: Table, pile: string, count = 1) {
+  await still(page)
+  const { x, y, width } = await box(page, `[data-card="${table[pile]!.at(-count)!.id}"]`)
+  await page.mouse.click(x + width * 0.1, y + width * 0.1)
+}
+/** One move by mouse. Cards that are cleared away can be clicked as well as dragged, so both take turns. */
+async function byMouse(page: Page, table: Table, move: Move, clicks = false) {
+  if (move.from === move.to) return click(page, table, move.from, 2)
+  if (clicks && move.from !== 'stock' && move.to !== 'stock') {
+    await click(page, table, move.from)
+    if (move.to !== 'gone' && move.to !== 'waste') await click(page, table, move.to)
+    return
+  }
+  if (move.to === 'stock') return page.keyboard.press('Space')
   if (move.from !== 'stock') return drag(page, table, move)
   await still(page)
   const { x, y } = await box(page, '[data-slot=stock]')
@@ -85,9 +98,9 @@ for (const kind of NEW) {
     test('a whole game with the mouse', async ({ page }) => {
       test.setTimeout(120_000)
       const errors = await open(page, kind)
-      let table = kind.deal(DEAL, 1)
-      for (const move of moves) {
-        await byMouse(page, table, move)
+      let table = kind.deal(dealOf(kind), 1)
+      for (const [i, move] of moves.entries()) {
+        await byMouse(page, table, move, kind.clears && i % 3 > 0)
         table = applySteps(table, kind.steps(table, move, 1)!)
         const [pile, cards] = Object.entries(table).find(([pile, cards]) => pile === move.to && cards.length) ?? []
         if (pile) await expect(page.locator(`[data-card="${cards!.at(-1)!.id}"]`)).toHaveAttribute('data-pile', pile)
@@ -98,7 +111,7 @@ for (const kind of NEW) {
 
     test('a whole game with the keyboard', async ({ page }) => {
       const errors = await open(page, kind)
-      const game = new Game({ storage: { get: () => null, set: () => {} }, nextDeal: ({ level }) => ({ deal: DEAL, level, again: false }), now: () => 0 })
+      const game = new Game({ storage: { get: () => null, set: () => {} }, nextDeal: ({ level }) => ({ deal: dealOf(kind), level, again: false }), now: () => 0 })
       game.switchTo(kind.id)
       const cursor = new Cursor(game)
       cursor.press()
@@ -122,14 +135,14 @@ for (const kind of NEW) {
         await expect(page.getByTestId('about')).toContainText(`${at + 1} of ${kind.lessons.length}`)
         let now = table
         for (const move of moves) {
-          await byMouse(page, now, move)
+          await byMouse(page, now, move, kind.clears)
           now = applySteps(now, kind.steps(now, move, 1)!)
         }
         const last = at === kind.lessons.length - 1
         await page.getByTestId('lesson').getByRole('button', { name: last ? 'Play' : 'Next' }).click()
       }
       await expect(page.getByTestId('lesson')).toHaveCount(0)
-      await expect(page.getByTestId('about')).toContainText('every deal can be won')
+      await expect(page.getByTestId('about')).toContainText(kind.risky ? '1 in 20 can’t be won' : 'every deal can be won')
       await choose('Klondike')
       await expect(page.locator('[data-pile=waste]')).toHaveCount(1)
       await choose(kind.name)
@@ -154,7 +167,7 @@ for (const kind of NEW) {
       await page.keyboard.press('h')
       const lit = page.locator('.hinted, [data-slot].border-petrol')
       await expect(lit.first()).toBeVisible()
-      await byMouse(page, kind.deal(DEAL, 1), moves[0]!)
+      await byMouse(page, kind.deal(dealOf(kind), 1), moves[0]!)
       await expect(lit).toHaveCount(0)
       const undo = page.getByRole('button', { name: 'Undo' })
       await expect(undo).toBeEnabled()
@@ -179,6 +192,34 @@ for (const kind of NEW) {
       await page.keyboard.press('f')
       await expect(page.getByRole('alertdialog')).toContainText('+1,000')
       expect(errors).toEqual([])
+    })
+
+    if (kind.clears) test.describe('on a phone', () => {
+      test.use({ viewport: { width: 390, height: 740 }, hasTouch: true })
+      test('a whole game with nothing but taps', async ({ page }) => {
+        test.setTimeout(120_000)
+        const errors = await open(page, kind)
+        let table = kind.deal(dealOf(kind), 1)
+        const tap = async (pile: string, count = 1) => {
+          await still(page)
+          const card = table[pile]!.at(-count)
+          const { x, y, width } = await box(page, card ? `[data-card="${card.id}"]` : `[data-slot="${pile}"]`)
+          await page.touchscreen.tap(x + width * 0.2, y + width * 0.2)
+        }
+        for (const [i, move] of moves.entries()) {
+          if (move.from === move.to) await tap(move.from, 2)
+          else if (move.from === 'stock' || move.to === 'stock') await tap('stock')
+          else {
+            await tap(move.from)
+            if (!['gone', 'waste'].includes(move.to)) await tap(move.to)
+          }
+          table = applySteps(table, kind.steps(table, move, 1)!)
+          const pile = move.to.startsWith('pyramid') || move.to === move.from ? 'gone' : move.to
+          await expect(page.locator(`[data-card="${table[pile]!.at(-1)!.id}"]`), `move ${i}`).toHaveAttribute('data-pile', pile)
+        }
+        await launchAndNext(page)
+        expect(errors).toEqual([])
+      })
     })
   })
 }

@@ -121,7 +121,7 @@ export function Doors({ state, t, sounds, symbols, elsewhere, invited, onEnter, 
     >
       <div data-part="left" className="absolute inset-y-0 left-0 w-1/2 overflow-hidden"><DoorArt /></div>
       <div data-part="right" className="absolute inset-y-0 right-0 w-1/2 overflow-hidden"><div className="-ml-[50vw] h-full"><DoorArt /></div></div>
-      <div data-part="lintel" className="absolute inset-x-0 top-0 grid h-[min(18vh,21vw)] grid-cols-[1fr_auto_1fr] items-center gap-3 border-b-6 border-double border-gold bg-[#1b0810] px-2">
+      <div data-part="lintel" className="absolute inset-x-0 top-0 box-content grid h-[min(18vh,21vw)] pt-[env(safe-area-inset-top)] grid-cols-[1fr_auto_1fr] items-center gap-3 border-b-6 border-double border-gold bg-[#1b0810] px-2">
         <p className="text-right font-title text-[clamp(1.2rem,5vw,3.6rem)] text-gold">Liberty</p>
         <div className="h-[min(16vh,18vw)] pt-2"><Dial /></div>
         <p className="font-title text-[clamp(1.2rem,5vw,3.6rem)] text-gold">Solitaire</p>

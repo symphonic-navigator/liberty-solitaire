@@ -42,12 +42,14 @@ const PAGES = {
 export type PageId = keyof typeof PAGES
 
 interface Props extends Omit<PageProps, 'pages' | 'from'> {
+  /** Level and odds of the running game, where the table has no room for them. */
+  about?: string
   onNew: () => void
   onCalendar: () => void
   onChoose: (game: GameId) => void
 }
 
-export function Menu({ onNew, onCalendar, onChoose, ...rest }: Props) {
+export function Menu({ about, onNew, onCalendar, onChoose, ...rest }: Props) {
   const [page, setPage] = useState<PageId | null>(null)
   const [from, setFrom] = useState<PageId | null>(null)
   const { t, onClose } = rest
@@ -55,7 +57,7 @@ export function Menu({ onNew, onCalendar, onChoose, ...rest }: Props) {
   const open = (next: PageId | null) => { setFrom(page); setPage(next) }
 
   // Each page is a dialog of its own, so that the focus goes into it.
-  if (!page) return <Dialog key="main" title={t.menu} onClose={onClose}><Main {...props} onPage={open} onNew={onNew} onCalendar={onCalendar} onChoose={onChoose} /></Dialog>
+  if (!page) return <Dialog key="main" title={t.menu} onClose={onClose}>{about && <p className="mb-4 text-gold">{about}</p>}<Main {...props} onPage={open} onNew={onNew} onCalendar={onCalendar} onChoose={onChoose} /></Dialog>
   const { title, Page }: { title: (t: Texts) => string; Page: ComponentType<PageProps> } = PAGES[page]
   return (
     <Dialog key={page} title={title(t)} onClose={() => open(null)} wide={'wide' in PAGES[page]}>
