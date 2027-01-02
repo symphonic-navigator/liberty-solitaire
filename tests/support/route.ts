@@ -33,7 +33,7 @@ export function route(game: Game, cursor: Cursor, move: Move): Press[] {
       return presses
     }
     for (const direction of DIRECTIONS) {
-      const next = step(game.kind.board, table, places, place, direction)
+      const next = step(game.board, table, places, place, direction)
       if (!seen.has(nameOf(next))) {
         seen.add(nameOf(next))
         queue.push({ place: next, path: [...path, direction] })

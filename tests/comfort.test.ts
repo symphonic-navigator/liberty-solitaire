@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { placesOf, step } from '../src/app/cursor'
+import { Cursor, placesOf, step } from '../src/app/cursor'
 import { Game, type Storage } from '../src/app/game'
 import { KINDS } from '../src/app/games'
 import { handed } from '../src/app/games/kind'
@@ -8,6 +8,8 @@ import { timeText } from '../src/app/names'
 import { pileName, readTable, tellOf } from '../src/app/tell'
 import { randomSource } from '../src/engine/random'
 import { applySteps, type Move } from '../src/engine/table'
+import { firstWinByClicks } from './support/clicks'
+import { route } from './support/route'
 import won from './support/won-game.json'
 
 const memory = (data: Record<string, string> = {}): Storage & { data: Record<string, string> } => ({
@@ -71,6 +73,26 @@ describe.each(KINDS)('the left-handed table of $name', (kind) => {
         table = applySteps(table, kind.steps(table, move, kind.modes[0]!)!)
       }
     }
+  })
+})
+
+describe.each(KINDS)('whole games of $name', (kind) => {
+  it.each([false, true])('can be won with nothing but clicks, and with arrows and Enter (left-handed: %s)', (leftHanded) => {
+    const { deal, clicks } = firstWinByClicks(kind, leftHanded)
+    const game = new Game({ storage: memory(), nextDeal: ({ level }) => ({ deal, level, again: false }), now: () => now })
+    game.switchTo(kind.id)
+    game.newDeal()
+    game.change({ leftHanded })
+    const cursor = new Cursor(game)
+    cursor.press()
+    // Each move is made by pressing keys, as they would be pressed on this table.
+    for (const { move, after } of clicks) {
+      route(game, cursor, move)
+      expect(game.state.session.table).toEqual(after)
+    }
+    game.finish()
+    game.finish()
+    expect(game.state.phase).toBe('won')
   })
 })
 

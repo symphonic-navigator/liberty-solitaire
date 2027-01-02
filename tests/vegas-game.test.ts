@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { klondikeDeals } from '../src/app/deals/klondike'
 import { balanceOf, cashNow, Game, gainOf, totalOf, type Storage } from '../src/app/game'
+import { readCode } from '../src/app/codes'
+import { texts } from '../src/app/languages'
+import { shareText } from '../src/app/names'
+import { readProgress, summaryOf, writeProgress, type Progress } from '../src/app/progress'
 import { klondikeKind } from '../src/app/games/klondike'
-import { vegasNumbers } from '../src/app/vegas'
+import { mergeVegas, NO_VEGAS, vegasNumbers } from '../src/app/vegas'
 import type { Move } from '../src/engine/table'
 import { homeOf } from '../src/rules/klondike/vegas'
 import { playByHints } from './support/hasty'
@@ -199,8 +203,108 @@ describe('the balance', () => {
     expect(vegasNumbers(games)).toEqual({ played: 4, balance: 172, best: 208, average: 19, allHome: 1 })
   })
   it('leaves out what is damaged', () => {
-    const storage = memory({ 'liberty-solitaire/vegas': JSON.stringify([{ deal: 1, draw: 1, home: 14, at: 1 }, { deal: 1, draw: 2, home: 14, at: 1 }, { deal: 2, draw: 1, home: 53, at: 1 }, null]) })
+    const storage = memory({ 'liberty-solitaire/vegas': JSON.stringify({ since: 0, games: [{ deal: 1, draw: 1, home: 14, at: 1 }, { deal: 1, draw: 2, home: 14, at: 1 }, { deal: 2, draw: 1, home: 53, at: 1 }, null] }) })
     expect(balanceOf(start(1, [5, 5], storage).state)).toBe(18)
+  })
+})
+
+describe('a deal of Vegas chosen by its code', () => {
+  it('keeps to the passes, but brings no money, played again neither', () => {
+    const game = new Game({ storage: memory(), nextDeal: ({ level }) => ({ deal: 77, level, again: false }), now: () => 1000 })
+    game.playDeal(readCode('V1-12')!)
+    expect(game.state).toMatchObject({ deal: 12, mode: 1, vegas: true, chosen: true })
+    let drawn = 0
+    while (game.draw()) drawn++
+    expect(drawn).toBe(24)
+    expect(cashNow(game.state)).toBe(0)
+    game.giveUp()
+    game.tryAgain()
+    expect(game.state).toMatchObject({ vegas: true, chosen: true })
+    game.draw()
+    game.newDeal()
+    expect(balanceOf(game.state)).toBe(0)
+    expect(game.state.vegas).toBe(false)
+  })
+  it('doesn’t come with points later', () => {
+    const game = start()
+    game.playDeal(readCode(`V1-${won.deal}`)!)
+    game.draw()
+    expect(game.state.record.seen).toContain(won.deal)
+  })
+  it('ends the game on the table, which is paid out', () => {
+    const game = start(1, [5, 5])
+    game.draw()
+    game.playDeal(readCode('K3-9')!)
+    expect(game.state.vegas).toBe(false)
+    expect(balanceOf(game.state)).toBe(-52)
+  })
+  it('is shared as Vegas', () => {
+    expect(shareText(texts.en, start(3, [5, 5]).state)).toBe('Liberty Solitaire, Klondike, Vegas, Draw 3, deal V3-5.\nhttps://symphonic-navigator.github.io/liberty-solitaire/#V3-5')
+  })
+})
+
+describe('Vegas in the saved progress', () => {
+  let now = 1000
+  const at = (deals: number[], storage = memory()) =>
+    new Game({ storage, nextDeal: ({ level }) => ({ deal: deals.shift() ?? 99, level, again: false }), now: () => (now += 1000) })
+  const copy = (game: Game) => readProgress(writeProgress(game.progress())) as Progress
+  /** One game paid out, one that is running. */
+  const player = (storage = memory()) => {
+    const game = at([5, 6, 7], storage)
+    game.change({ vegas: true })
+    game.newDeal()
+    game.draw()
+    game.newDeal()
+    game.draw()
+    return game
+  }
+  it('comes along with the running game, and twice is the same as once', () => {
+    const mine = player()
+    const saved = copy(mine)
+    expect(summaryOf(saved)).toEqual({ games: 1, score: 0 })
+    const other = at([42])
+    other.addProgress(saved)
+    other.addProgress(saved)
+    expect(other.state).toMatchObject({ deal: 7, vegas: true })
+    expect(balanceOf(other.state)).toBe(-104)
+    mine.addProgress(saved)
+    expect(balanceOf(mine.state)).toBe(-104)
+  })
+  it('doesn’t bring back a game that was paid out here', () => {
+    const mine = player()
+    const saved = copy(mine)
+    mine.newDeal()
+    mine.addProgress(saved)
+    expect(mine.state.deal).toBe(99)
+    expect(balanceOf(mine.state)).toBe(-104)
+  })
+  it('doesn’t undo "back to zero"', () => {
+    const mine = player()
+    mine.newDeal()
+    const saved = copy(mine)
+    mine.resetVegas()
+    mine.addProgress(saved)
+    expect(balanceOf(mine.state)).toBe(0)
+    const other = at([42])
+    other.addProgress(saved)
+    other.addProgress(copy(mine))
+    expect(balanceOf(other.state)).toBe(0)
+  })
+  it('counts a deal once that was ended on two devices: as it ended first', () => {
+    const one = { since: 0, games: [{ deal: 5, mode: 1, home: 10, at: 20 }] }
+    const two = { since: 0, games: [{ deal: 5, mode: 1, home: 30, at: 30 }, { deal: 5, mode: 3, home: 1, at: 10 }] }
+    const both = { since: 0, games: [two.games[1], one.games[0]] }
+    expect(mergeVegas(one, two)).toEqual(both)
+    expect(mergeVegas(two, one)).toEqual(both)
+  })
+  it('may be missing in an older file, but not be damaged', () => {
+    const data = JSON.parse(writeProgress(player().progress()))
+    data.vegas.games[0].home = 53
+    expect(readProgress(JSON.stringify(data))).toBe('bad')
+    data.vegas = 7
+    expect(readProgress(JSON.stringify(data))).toBe('bad')
+    delete data.vegas
+    expect(readProgress(JSON.stringify(data))).toMatchObject({ vegas: NO_VEGAS })
   })
 })
 

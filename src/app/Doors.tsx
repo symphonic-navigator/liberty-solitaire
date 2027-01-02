@@ -72,12 +72,14 @@ interface Props {
   symbols: Shown
   /** Another window plays. */
   elsewhere: boolean
+  /** What a link brought along. */
+  invited: string
   onEnter: () => void
   /** The doors have arrived where their state leads. */
   onArrive: () => void
 }
 
-export function Doors({ state, t, sounds, symbols, elsewhere, onEnter, onArrive }: Props) {
+export function Doors({ state, t, sounds, symbols, elsewhere, invited, onEnter, onArrive }: Props) {
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -124,6 +126,7 @@ export function Doors({ state, t, sounds, symbols, elsewhere, onEnter, onArrive 
         <div className="h-[min(16vh,18vw)] pt-2"><Dial /></div>
         <p className="font-title text-[clamp(1.2rem,5vw,3.6rem)] text-gold">Solitaire</p>
       </div>
+      {state === 'closed' && invited && <p className="absolute inset-x-4 bottom-[max(22vh,calc(11vh+4.5rem))] mx-auto w-fit border border-gold bg-night px-5 pt-2.5 pb-1.5 text-center text-lg text-gold">{invited}</p>}
       {elsewhere && <p className="absolute inset-x-4 bottom-[3vh] mx-auto max-w-lg bg-night px-4 py-2 text-center" role="status">{t.elsewhere}</p>}
       {state === 'closed' && (
         <button className="button chosen absolute! bottom-[11vh] left-1/2 min-w-52 -translate-x-1/2 py-3! font-title! text-2xl font-normal!" autoFocus onClick={onEnter}>

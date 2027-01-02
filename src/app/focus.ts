@@ -7,9 +7,12 @@ const middle = (e: Element) => {
 
 /** What can be reached in a dialog without a mouse. Links only by key: no browser lets a controller open a page reliably. */
 const reachable = (box: Element, links: boolean) =>
-  [...box.querySelectorAll<HTMLElement>(`button:enabled, input${links ? ', a[href]' : ''}`)]
+  [...box.querySelectorAll<HTMLElement>(`button:enabled, input:not([type=file]), textarea${links ? ', a[href]' : ''}`)]
 
 export const isSlider = (e: Element | null): e is HTMLInputElement => e instanceof HTMLInputElement && e.type === 'range'
+
+/** Somebody writes here, so the keys belong to the text. */
+export const isWriting = (e: Element | null) => e instanceof HTMLTextAreaElement || (e instanceof HTMLInputElement && e.type === 'text')
 
 /** Moves from button to button, and sliders by their value. */
 export function moveFocus(box: Element, direction: Direction, links: boolean) {

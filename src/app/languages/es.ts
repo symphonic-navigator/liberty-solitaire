@@ -135,6 +135,7 @@ const es: Texts = {
     unknownText: 'Ni siquiera nuestro solucionador sabe si este reparto se puede ganar con vueltas ilimitadas.',
     cashed: 'Cartas en casa: {n}. Esta partida: {cash}.',
     winAgain: 'Ya jugaste este reparto, así que no da dinero.',
+    winChosen: 'Elegiste tú este reparto, así que no da dinero.',
     best: 'Mejor partida',
     average: 'Cartas en casa, de media',
     allHome: 'Las 52 en casa',

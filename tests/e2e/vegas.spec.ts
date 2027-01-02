@@ -77,7 +77,8 @@ test('chosen in the menu, played for the next deal, cashed out and counted', asy
   await enter(page)
   await expect(balance(page)).toHaveAttribute('data-value', '-52')
 
-  await page.keyboard.press('Escape')
+  // Not with Esc: about one random deal in 80 has nothing to earn, and Esc would close the message that says so.
+  await page.getByRole('button', { name: 'Menu' }).click()
   await menu.getByRole('button', { name: 'Statistics' }).click()
   const numbers = page.getByTestId('vegas-numbers')
   await expect(numbers.getByRole('row').nth(1)).toHaveText('Played–11')
@@ -164,8 +165,24 @@ test('all 52 home: +$208, and the towers start', async ({ page }) => {
   const sign = page.getByRole('alertdialog')
   await expect(sign).toContainText('+$208')
   await expect(sign.getByTestId('balance')).toHaveAttribute('data-value', '208')
-  await sign.getByRole('button').click()
+  await sign.getByRole('button', { name: 'New game' }).click()
   await expect(balance(page)).toHaveAttribute('data-value', '208')
+  expect(errors).toEqual([])
+})
+
+test('a link opens the deal by Vegas rules, without money, and it can be passed on', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/#V3-20417')
+  await expect(page.getByTestId('doors')).toContainText('Waiting for you: Klondike, Vegas, Draw 3, deal V3-20417')
+  await enter(page)
+  await expect(page.getByTestId('about')).toHaveText('Vegas · Draw 3 · pass 1 of 3 · no money · chosen by number')
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('button', { name: 'Deal number', exact: true }).click()
+  await expect(page.getByText('On the table: V3-20417')).toBeVisible()
+  await page.getByLabel('A number or a code').fill('v1-7')
+  await page.getByRole('button', { name: 'Play this deal' }).click()
+  await expect(page.getByTestId('about')).toHaveText('Vegas · Draw 1 · pass 1 of 1 · no money · chosen by number')
   expect(errors).toEqual([])
 })
 

@@ -135,6 +135,7 @@ const fr: Texts = {
     unknownText: 'Même notre solveur ne sait pas si cette donne peut être gagnée avec des passages illimités.',
     cashed: 'Cartes rentrées : {n}. Cette partie : {cash}.',
     winAgain: 'Tu as déjà joué cette donne, elle ne rapporte donc pas d’argent.',
+    winChosen: 'Tu as choisi cette donne toi-même, elle ne rapporte donc pas d’argent.',
     best: 'Meilleure partie',
     average: 'Cartes rentrées, en moyenne',
     allHome: 'Les 52 rentrées',

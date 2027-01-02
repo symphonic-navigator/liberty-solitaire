@@ -135,6 +135,7 @@ const it: Texts = {
     unknownText: 'Nemmeno il nostro risolutore sa se questa mano si può vincere con giri illimitati.',
     cashed: 'Carte a casa: {n}. Questa partita: {cash}.',
     winAgain: 'Hai già giocato questa mano, quindi non dà soldi.',
+    winChosen: 'Hai scelto tu questa mano, quindi non dà soldi.',
     best: 'Partita migliore',
     average: 'Carte a casa, in media',
     allHome: 'Tutte e 52 a casa',
