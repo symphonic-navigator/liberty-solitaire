@@ -73,7 +73,7 @@ test('comfort settings are made in the menu, hold at once, and survive a reload'
   const holds = async () => {
     await expect(page.locator('html')).toHaveClass(/contrast/)
     await expect(page.locator('html')).toHaveClass(/still/)
-    await expect(page.getByTestId('clock').first()).toHaveText(/^0:0\d · 0 moves$/)
+    await expect(page.getByTestId('clock').first()).toHaveText(/^0:0\d · Moves: 0$/)
   }
   await holds()
   await page.getByRole('button', { name: 'Back' }).click()
@@ -81,9 +81,11 @@ test('comfort settings are made in the menu, hold at once, and survive a reload'
   await page.keyboard.press('Escape')
   await page.reload()
   await page.getByRole('button', { name: 'Step in' }).click()
+  // Without motion the doors are open at once, but not before the browser has given this window the seat.
+  await expect(page.getByTestId('doors')).toHaveCount(0)
   await holds()
   await page.keyboard.press('Space')
-  await expect(page.getByTestId('clock').first()).toContainText('1 moves')
+  await expect(page.getByTestId('clock').first()).toContainText('Moves: 1')
   await expect(page.getByTestId('clock').first()).toContainText('0:02')
 })
 
