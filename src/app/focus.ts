@@ -29,12 +29,16 @@ export function moveFocus(box: Element, direction: Direction, links: boolean) {
   const here = middle(now)
   const sign = direction === 'down' || direction === 'right' ? 1 : -1
   const sameRow = (m: typeof here) => m.top < here.y && m.bottom > here.y
-  const next = all
-    .filter((e) => e !== now)
-    .map((e) => ({ e, m: middle(e) }))
-    .filter(({ m }) => (across ? sameRow(m) && sign * (m.x - here.x) > 0 : !sameRow(m) && sign * (m.y - here.y) > 0))
+  // Where two lanes lie side by side, up and down stay in theirs, and left and right lead across, to what is level or nearest to it.
+  const lane = now.closest('[data-lane]')
+  const inLane = (e: Element) => e.closest('[data-lane]') === lane
+  const others = all.filter((e) => e !== now).map((e) => ({ e, m: middle(e) }))
+  const ahead = others.filter(({ m }) => (across ? sameRow(m) && sign * (m.x - here.x) > 0 : !sameRow(m) && sign * (m.y - here.y) > 0))
+  const beside = across && lane ? others.filter(({ e, m }) => !inLane(e) && e.closest('[data-lane]') && sign * (m.x - here.x) > 0) : []
+  const near = ahead.filter(({ e }) => inLane(e))
+  const next = (near.length ? near : beside.length ? beside : ahead)
     // Up and down: the nearest row counts first, then the nearest button in it.
-    .sort((a, b) => (across ? 0 : Math.round(Math.abs(a.m.y - here.y) - Math.abs(b.m.y - here.y))) || Math.abs(a.m.x - here.x) - Math.abs(b.m.x - here.x))[0]
+    .sort((a, b) => (across && !beside.length ? 0 : Math.round(Math.abs(a.m.y - here.y) - Math.abs(b.m.y - here.y))) || Math.abs(a.m.x - here.x) - Math.abs(b.m.x - here.x))[0]
   next?.e.focus()
 }
 

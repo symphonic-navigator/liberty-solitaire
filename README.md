@@ -11,7 +11,7 @@ king. Win, and the four towers lift off.
 
 ## State
 
-Five games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, **Spider** with one or two houses, **Pyramid**
+Five games and a calendar of daily challenges: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, **Spider** with one or two houses, **Pyramid**
 and **TriPeaks**. Each offers a short tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
 Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).

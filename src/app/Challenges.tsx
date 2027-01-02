@@ -53,7 +53,7 @@ export function Challenges({ state, t, language, first, onPlay, onClose }: Props
   return (
     <Dialog title={texts.title} wide="very" onClose={onClose}>
       <div className="gap-8 md:grid md:grid-cols-2">
-        <section>
+        <section data-lane>
           <div className="mb-2 flex items-center justify-between">
             <button className="button px-4!" aria-label={texts.before} disabled={month <= monthOf(FIRST_DAY)} onClick={() => setMonth(monthAfter(month, -1))}>‹</button>
             <h3 className="pt-1 font-semibold first-letter:uppercase" aria-live="polite">{dayText(`${month}-01`, language, { month: 'long', year: 'numeric' })}</h3>
@@ -83,7 +83,7 @@ export function Challenges({ state, t, language, first, onPlay, onClose }: Props
             })}
           </div>
         </section>
-        <section>
+        <section data-lane>
           <h3 className="mb-2 font-title text-xl text-gold first-letter:uppercase">{dayText(day, language, { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
           <div>
             {CHALLENGED.map((game) => {

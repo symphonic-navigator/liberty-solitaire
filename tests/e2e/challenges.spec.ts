@@ -150,8 +150,14 @@ test('by keyboard alone, from the menu to the table', async ({ page }) => {
   const focused = page.locator(':focus')
   for (let i = 0; i < 20 && (await focused.textContent()) !== 'Challenges'; i++) await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
-  const play = page.getByTestId('challenge-freecell').getByRole('button')
-  for (let i = 0; i < 20 && !(await play.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
+  await expect(focused).toHaveAccessibleName('5 January, Today')
+  // The days to come can't be chosen, so right leads across to the challenges, and up and down stay among them.
+  await page.keyboard.press('ArrowRight')
+  await expect(focused).toHaveAccessibleName(/: Play$/)
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp')
+  await expect(focused).toHaveAccessibleName('Klondike: Play')
+  await page.keyboard.press('ArrowDown')
+  await expect(focused).toHaveAccessibleName('FreeCell: Play')
   await page.keyboard.press('Enter')
   await expect(about(page)).toContainText('FreeCell · 5 January')
   await page.keyboard.press('n')
@@ -162,7 +168,7 @@ test('by keyboard alone, from the menu to the table', async ({ page }) => {
 test('by controller alone, from the menu to the table and back', async ({ page }) => {
   await plugIn(page)
   await open(page, '2027-01-05')
-  const [a, b, down, menu] = [0, 1, 13, 9]
+  const [a, b, down, right, menu] = [0, 1, 13, 15, 9]
   await tap(page, menu)
   const go = async (wanted: Locator) => {
     for (let i = 0; i < 20 && !(await wanted.evaluate((e) => e === document.activeElement)); i++) await tap(page, down)
@@ -170,8 +176,9 @@ test('by controller alone, from the menu to the table and back', async ({ page }
     await tap(page, a)
   }
   await go(page.getByRole('button', { name: 'Challenges' }))
-  await go(page.getByTestId('challenge-freecell').getByRole('button'))
-  await expect(about(page)).toContainText('FreeCell · 5 January')
+  await tap(page, right)
+  await go(page.getByTestId('challenge-tripeaks').getByRole('button'))
+  await expect(about(page)).toContainText('TriPeaks · 5 January')
   await tap(page, menu)
   await go(page.getByRole('button', { name: 'Back to my game' }))
   await expect(about(page)).not.toContainText('5 January')
