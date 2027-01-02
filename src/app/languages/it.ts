@@ -193,7 +193,7 @@ const it: Texts = {
   counters: 'Tempo e mosse',
   hidden: 'Nascosti',
   visible: 'Visibili',
-  moves: '{n} mosse',
+  moves: 'Mosse: {n}',
   faceDown: '{n} coperte',
   empty: 'vuoto',
   undone: 'Annullato',

@@ -193,7 +193,7 @@ const de: Texts = {
   counters: 'Zeit und Züge',
   hidden: 'Verborgen',
   visible: 'Sichtbar',
-  moves: '{n} Züge',
+  moves: 'Züge: {n}',
   faceDown: '{n} verdeckt',
   empty: 'leer',
   undone: 'Zurückgenommen',

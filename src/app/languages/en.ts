@@ -191,7 +191,7 @@ const en = {
   counters: 'Time and moves',
   hidden: 'Hidden',
   visible: 'Shown',
-  moves: '{n} moves',
+  moves: 'Moves: {n}',
   faceDown: '{n} face down',
   empty: 'empty',
   undone: 'Taken back',

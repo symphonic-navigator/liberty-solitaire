@@ -193,7 +193,7 @@ const fr: Texts = {
   counters: 'Temps et coups',
   hidden: 'Masqués',
   visible: 'Visibles',
-  moves: '{n} coups',
+  moves: 'Coups : {n}',
   faceDown: '{n} face cachée',
   empty: 'vide',
   undone: 'Annulé',
