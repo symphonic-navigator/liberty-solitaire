@@ -29,6 +29,8 @@ const MEASURES: Readonly<Record<View, Measures>> = {
   sideways: { gap: 0.04, margin: 0.04, betweenRows: 0.1, fan: 0.36, up: { wide: 0.36, tight: 0.31 }, down: { wide: 0.08, tight: 0.035 }, last: 0.42, header: 64 },
 }
 const WIDEST = 210
+/** How far apart the rows of a pyramid are: the least, for which the cards are sized, and as we like it where height is left. */
+const STEP = { tight: 0.56, wide: 0.95 }
 
 export interface Place {
   readonly x: number
@@ -48,11 +50,14 @@ export interface Layout {
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
 
 /** Where everything lies. The cards are as large as the longest possible column allows. */
-export function layOut({ across, columns, upper, fanned, stockBy }: Board, table: Table, width: number, height: number, view: View = 'table'): Layout {
+export function layOut({ across, columns, upper, fanned, fans = 3, stockBy, seats }: Board, table: Table, width: number, height: number, view: View = 'table'): Layout {
   const { gap, margin, betweenRows, fan, up: UP, down: DOWN, last, header } = MEASURES[view]
   const side = across + (across - 1) * gap
   // Six cards face down and a run from Architect to 1 on top. Anything longer moves closer together.
-  const downwards = TOP + HEIGHT + betweenRows + (6 * DOWN.tight + 12 * UP.tight) + last
+  const seated = Object.values(seats ?? {})
+  /** Everything above the lower edge of this seat, if rows are this far apart. */
+  const depth = (step: number) => Math.max(...seated.map(({ steps, below = 0 }) => TOP + steps * step + below * (HEIGHT + betweenRows) + HEIGHT + 0.08))
+  const downwards = seats ? depth(STEP.tight) : TOP + HEIGHT + betweenRows + (6 * DOWN.tight + 12 * UP.tight) + last
   const w = Math.min(width / (side + 2 * margin), height / downwards, WIDEST)
   const left = (width - side * w) / 2
   const at = (slot: number) => left + slot * (1 + gap) * w
@@ -60,7 +65,11 @@ export function layOut({ across, columns, upper, fanned, stockBy }: Board, table
   const below = top + (HEIGHT + betweenRows) * w
   const piles: Record<string, { x: number; y: number }> = {}
   for (const [pile, slot] of Object.entries(upper)) piles[pile] = { x: at(slot), y: top }
-  columns.forEach((column, i) => (piles[column] = { x: at(i), y: below }))
+  if (seats) {
+    const most = Math.max(...seated.map(({ steps }) => steps))
+    const step = Math.min(STEP.wide, (height / w - depth(0)) / most)
+    for (const [pile, { x, steps, below = 0 }] of Object.entries(seats)) piles[pile] = { x: at(x), y: top + (steps * step + below * (HEIGHT + betweenRows)) * w }
+  } else columns.forEach((column, i) => (piles[column] = { x: at(i), y: below }))
 
   const cards = new Map<number, Place>()
   let z = 0
@@ -78,7 +87,7 @@ export function layOut({ across, columns, upper, fanned, stockBy }: Board, table
     const squeeze = Math.min(1, Math.max(0, space - last) / (tight || 1))
     let strip = 0
     content.forEach((card, i) => {
-      const aside = pile === fanned ? Math.max(0, i - Math.max(0, content.length - 3)) * fan
+      const aside = pile === fanned ? Math.max(0, i - Math.max(0, content.length - fans)) * fan
         : pile === 'stock' && stockBy ? Math.floor(i / stockBy) * DEAL_LEFT : 0
       cards.set(card.id, { x: x + aside * w, y: y + strip * w, z: z++ })
       const { wide, tight } = card.faceUp ? UP : DOWN

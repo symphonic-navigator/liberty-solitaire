@@ -15,6 +15,9 @@ interface Props { state: GameState; t: Texts; language: string; jukebox: Jukebox
 /** What a controller sends, which has no events of its own. */
 export const SKIP = 'skip-launch'
 
+/** What is said, by the number of towers. */
+const WON: Readonly<Record<number, 'wonTextOne' | 'wonTextThree' | 'wonTextEight'>> = { 1: 'wonTextOne', 3: 'wonTextThree', 8: 'wonTextEight' }
+
 /** The last card flies home before the posters grow. */
 const LANDING = 0.35
 
@@ -40,7 +43,7 @@ export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Pr
   useEffect(() => {
     const houses = kind.towers(state.session.table)
     const length = launchLength(houses.length)
-    const cards = kind.board.homes.map((home) => document.querySelector(`[data-slot=${home}]`)!.getBoundingClientRect())
+    const cards = (kind.board.pads ?? kind.board.homes).map((home) => document.querySelector(`[data-slot=${home}]`)!.getBoundingClientRect())
     const c = canvas.current!.getContext('2d')!
     if (done) time.current = Math.max(time.current, length)
     let last = performance.now()
@@ -106,7 +109,7 @@ export function Win({ state, t, language, jukebox, sounds, symbols, onNext }: Pr
       {done && (
         <div className="framed relative mx-4 mt-[30vh] px-8 py-7 text-center sm:px-14" role="alertdialog" aria-label={t.wonTitle}>
           <h2 className="font-title text-4xl text-gold sm:text-6xl">{t.wonTitle}</h2>
-          <p className="mt-3 text-lg">{t[kind.board.homes.length > 4 ? 'wonTextEight' : 'wonText']}</p>
+          <p className="mt-3 text-lg">{t[WON[kind.towers(state.session.table).length] ?? 'wonText']}</p>
           {gain
             ? <p className="my-3 font-title text-3xl text-gold">+{points(gain)}</p>
             : <p className="mx-auto my-3 max-w-md text-gold">{state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(kind, state.mode, state.level)) })}</p>}

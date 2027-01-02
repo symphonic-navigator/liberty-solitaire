@@ -186,11 +186,18 @@ export class Game {
     const { lesson, session } = this.state
     return lesson ? this.kind.lessons[lesson.at]!.moves[session.at] : undefined
   }
+  /** The same, and for a pair also from its other card. */
+  private get lessonMoves(): Move[] {
+    const move = this.lessonMove
+    if (!move) return []
+    const turned = { ...move, from: move.to, to: move.from }
+    return this.kind.clears && this.kind.steps(this.state.session.table, turned, this.state.mode) ? [move, turned] : [move]
+  }
 
   /** What can be done now, for whoever wants to offer it. */
   legalMoves(): Move[] {
     const { lesson, session, mode } = this.state
-    if (lesson) return this.lessonMove ? [this.lessonMove] : []
+    if (lesson) return this.lessonMoves
     return this.kind.legalMoves(session.table, mode)
   }
 
@@ -292,7 +299,7 @@ export class Game {
 
   steps(move: Move): Step[] | null {
     const { phase, lesson, session, mode } = this.state
-    if (phase !== 'playing' || (lesson && !(this.lessonMove && isLike(session.table, move, this.lessonMove)))) return null
+    if (phase !== 'playing' || (lesson && !this.lessonMoves.some((own) => isLike(session.table, move, own)))) return null
     return this.kind.steps(session.table, move, mode)
   }
 

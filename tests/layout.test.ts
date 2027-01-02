@@ -51,7 +51,7 @@ const phones = [
   [360, 410, 'upright'], [390, 510, 'upright'], [430, 590, 'upright'], [464, 300, 'sideways'], [668, 340, 'sideways'], [754, 380, 'sideways'],
 ] as const
 describe.each(phones)('a phone with %i x %i, %s', (width, height, view) => {
-  it.each(KINDS.map((kind) => [kind.id, kind] as const))('%s: everything in reach, every value readable', (id, { board, deal }) => {
+  it.each(KINDS.filter((kind) => !kind.board.seats).map((kind) => [kind.id, kind] as const))('%s: everything in reach, every value readable', (id, { board, deal }) => {
     const table: Table = { ...Object.fromEntries(Object.keys(deal(1, 1)).map((p) => [p, []])), [board.columns[0]!]: longest.column7! }
     const l = layOut(board, table, width, height, view)
     for (const { x, y } of Object.values(l.piles)) {
@@ -65,6 +65,35 @@ describe.each(phones)('a phone with %i x %i, %s', (width, height, view) => {
     const header = (l.header / 200) * l.cardWidth * 0.95
     for (let i = 7; i < 19; i++) expect(ys[i]! - ys[i - 1]!).toBeGreaterThanOrEqual(header)
     expect(height - ys.at(-1)!).toBeGreaterThanOrEqual(header)
+  })
+})
+describe.each([...phones, [1280, 600, 'table'], [1920, 940, 'table'], [768, 900, 'table']] as const)('cards at seats of their own, %i x %i, %s', (width, height, view) => {
+  it.each(KINDS.filter((kind) => kind.board.seats).map((kind) => [kind.id, kind] as const))('%s: everything in reach, every value readable', (id, { board, deal }) => {
+    const l = layOut(board, deal(1, 1), width, height, view)
+    for (const { x, y } of Object.values(l.piles)) {
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(y).toBeGreaterThanOrEqual(0)
+      expect(x + l.cardWidth).toBeLessThanOrEqual(width)
+      expect(y + l.cardHeight).toBeLessThanOrEqual(height + 0.01)
+    }
+    expect((artDeco('sun', 1, 1, l.header).text.size / 200) * l.cardWidth).toBeGreaterThanOrEqual(id === 'tripeaks' ? (view === 'table' ? 12.5 : 13) : 14)
+    // No card covers the header of another one: not in the pyramid, and not on the waste beside it.
+    const header = (l.header / 200) * l.cardWidth
+    const rects = Object.values(l.piles)
+    for (const a of rects) for (const b of rects) {
+      if (a === b || Math.abs(a.x - b.x) >= l.cardWidth || b.y < a.y) continue
+      expect(b.y - a.y).toBeGreaterThanOrEqual(header)
+    }
+  })
+  it('the two open cards of Pyramid’s waste touch no card of the pyramid', () => {
+    const { board, deal } = KINDS.find((kind) => kind.id === 'pyramid')!
+    const start = deal(1, 1)
+    const waste = start.stock!.slice(0, 5)
+    const l = layOut(board, { ...start, waste, stock: [] }, width, height, view)
+    for (const { x, y } of waste.map((card) => l.cards.get(card.id)!)) for (const pile of board.columns) {
+      const other = l.piles[pile]!
+      expect(Math.abs(other.x - x) >= l.cardWidth - 0.01 || Math.abs(other.y - y) >= l.cardHeight - 0.01).toBe(true)
+    }
   })
 })
 it('knows a phone by its shorter side', () => {

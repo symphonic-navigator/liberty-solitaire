@@ -350,7 +350,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
         <div className="framed message z-2400 mx-auto flex max-w-2xl items-center gap-4 py-3 pr-4 pl-6 lg:bottom-2" role="alert">
           <div className="flex-1">
             <h2 className="font-title text-xl text-gold">{t.lostTitle}</h2>
-            <p className="text-base/tight">{kind.board.columns.some((column) => session.table[column]!.some((card) => !card.faceUp)) ? t.lostText : t.lostTextOpen}</p>
+            <p className="text-base/tight">{kind.board.columns.some((column) => session.table[column]!.some((card) => !card.faceUp)) ? t.lostText : kind.clears ? t.lostTextClear : t.lostTextOpen}</p>
           </div>
           <button className="button px-4! text-xl" aria-label={t.close} onClick={() => setQuiet(true)}>×</button>
         </div>

@@ -11,8 +11,8 @@ king. Win, and the four towers lift off.
 
 ## State
 
-Three games: **Klondike** with draw 1 or draw 3, **FreeCell**, and **Spider** with one or two houses. FreeCell and Spider offer a short
-tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
+Five games: **Klondike** with draw 1 or draw 3, **FreeCell**, **Spider** with one or two houses, **Pyramid** and **TriPeaks**. All but Klondike
+offer a short tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
 Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
 
@@ -31,26 +31,29 @@ The game ships with a [list of 18,000 deals](src/app/deals/klondike.json). A sol
 proved that there is none. The level comes from a simulated player who sees only what you see and plays each winnable deal 400
 times: the more often it gets stuck, the harder the deal. "Solvable deals only" leaves the unwinnable ones out, without points.
 
-In FreeCell and Spider every deal we hand out can be won, and a solver has found the win. That leaves out very little: FreeCell
-deals without a win are extremely rare. In Spider the solver knows the hidden cards, you don't, and deals it couldn't crack are
+**Pyramid** works the same way, with the same odds and the points of draw 1, and a [list of 9,000 deals](src/app/deals/pyramid.json).
+Its stock can be gone through three times.
+
+In FreeCell, Spider and TriPeaks every deal we hand out can be won, and a solver has found the win. That leaves out very little: FreeCell
+deals without a win are extremely rare, and in TriPeaks it is about 1 in 33. In Spider the solver knows the hidden cards, you don't, and deals it couldn't crack are
 missing from the list.
 
-| Level | FreeCell | Spider, one house | Spider, two houses |
+| Level | FreeCell, TriPeaks | Spider, one house | Spider, two houses |
 |---|---|---|---|
 | Easy | 1,000 points | 1,000 | 2,000 |
 | Medium | 1,500 | 1,500 | 3,000 |
 | Hard | 2,500 | 2,500 | 5,000 |
 
-There are 9,000 deals for FreeCell and 6,000 for Spider. Their levels come from simulated players too; each level is a third of all
+There are 9,000 deals each for FreeCell and TriPeaks and 6,000 for Spider. Their levels come from simulated players too; each level is a third of all
 deals measured.
 
-`pnpm rate` makes Klondike's list anew, `pnpm rate:more freecell` and `pnpm rate:more spider` the others, with the same result every
-time. Klondike takes about half an hour on four cores.
+`pnpm rate` makes Klondike's list anew, `pnpm rate:more` with `freecell`, `spider`, `pyramid` or `tripeaks` the others, with the same
+result every time. Klondike takes about half an hour on four cores.
 
 ## Sound
 
 Every sound is computed by the [synthesizer in the game](src/app/sound/synth.ts), no recordings. A card that goes to its foundation plays
-a note, higher with each floor of its tower, and the notes follow the key of the song that is playing. Music and sounds have
+a note, higher with each floor of its tower; in TriPeaks the notes climb with every card of a run. The notes follow the key of the song that is playing. Music and sounds have
 separate volumes in the menu; 0 is off.
 
 ## Controls
@@ -59,6 +62,8 @@ separate volumes in the menu; 0 is off.
 |---|---|---|---|
 | move a card or a run | drag | arrow keys, Enter | D-pad or left stick, A |
 | send a card to its foundation; in Spider, a card or run to the best column | double click, double tap | Enter twice | A twice |
+| Pyramid: take a pair | click both, or drag one onto the other | Enter, arrows to the partner, Enter | A, D-pad, A |
+| TriPeaks: take a card; Pyramid: an Architect | click | Enter | A |
 | put a held card back | | Esc | B |
 | draw; in Spider, deal a row | click on the stock | Space | X |
 | hint: the best move by the cards you can see; when a game only looks stuck, the way on | button | H | Y |

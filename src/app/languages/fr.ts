@@ -77,6 +77,12 @@ const fr: Texts = {
   blocked: 'Posez d’abord une carte sur chaque colonne vide. Ensuite, une nouvelle rangée peut être distribuée.',
   oneHouse: 'Une maison',
   twoHouses: 'Deux maisons',
+  lostTextClear: 'Cette partie est perdue : les cartes restantes ne peuvent plus toutes être retirées. Vous pouvez annuler et essayer un autre chemin.',
+  wonTextOne: 'Une grande tour, et le ciel est à vous.',
+  wonTextThree: 'Trois tours, et le ciel est à vous.',
+  gone: 'Cartes retirées',
+  seat: 'Rangée {row}, carte {n}',
+  turnsLeft: 'Le talon peut encore être retourné : {n}×',
   lessons: {
     klondike: [],
     freecell: [
@@ -91,6 +97,18 @@ const fr: Texts = {
       'Mais seules les cartes d’une même maison se déplacent ensemble. Prenez Étoile 5 et 4 et posez-les sur Étoile 6.',
       'Une suite complète d’une maison, de l’Architecte au 1, décolle toute seule. Complétez-la avec les deux dernières cartes.',
       'Bloqué ? La pioche pose une carte sur chaque colonne, tant qu’aucune colonne n’est vide. Distribuez une rangée.',
+    ],
+    pyramid: [
+      'Videz la pyramide : deux cartes partent si leur somme fait 13. Cliquez sur Soleil 9, puis sur Étoile 4.',
+      'Le Pilote vaut 11, la Navigatrice 12 et l’Architecte 13. L’Architecte part donc seul : cliquez dessus. Retirez ensuite Lune 2 avec Comète Pilote.',
+      'Une carte est libre dès que plus rien ne la couvre. Retirez Étoile 6 avec Comète 7, puis en dessous Soleil Navigatrice avec Lune 1.',
+      'Rien ne va ? Retournez une carte du talon. Elle s’accorde aussi avec la pyramide. Vous pouvez parcourir le talon trois fois. Retirez le 8 et le 10.',
+    ],
+    tripeaks: [
+      'Videz les trois sommets : une carte part si elle vaut un de plus ou un de moins que la carte ouverte en bas, quelle que soit sa maison. Cliquez sur Comète 9.',
+      'Plusieurs à la suite font une série, en montant ou en descendant. Retirez le 4, le 3 et le 2. Ce qui est libre se retourne.',
+      'Après le 10 viennent le Pilote, la Navigatrice et l’Architecte, puis de nouveau le 1. Retirez les quatre cartes en une série.',
+      'Rien ne va ? Prenez une carte du talon, mais il n’en a que 23. Retirez ensuite Lune 6.',
     ],
   },
   stock: 'Pioche',
