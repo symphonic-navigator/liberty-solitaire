@@ -14,14 +14,14 @@ export function oddsText(t: Texts, kind: Kind, mode: number, level: Level, solva
   return odds ? say(t.odds, { n: odds }) : t.allSolvable
 }
 
-/** A game with its mode, where it has more than one: "Klondike, Draw 3". */
-export function gameName(t: Texts, { game, mode }: Pick<DealCode, 'game' | 'mode'>): string {
+/** A game with its mode, where it has more than one: "Klondike, Draw 3" or "Klondike, Vegas, Draw 3". */
+export function gameName(t: Texts, { game, mode, vegas }: Omit<DealCode, 'deal'>): string {
   const kind = kindOf(game)
-  return [kind.name, modeName(t, kind, mode)].filter(Boolean).join(', ')
+  return [kind.name, vegas && t.vegas.name, modeName(t, kind, mode)].filter(Boolean).join(', ')
 }
 
 /** What a friend gets: the deal, after a win also how it went, and the link. */
-export function shareText(t: Texts, state: Pick<GameState, 'game' | 'mode' | 'deal' | 'phase' | 'session'>, time: number | null = null): string {
+export function shareText(t: Texts, state: Pick<GameState, 'game' | 'mode' | 'deal' | 'vegas' | 'phase' | 'session'>, time: number | null = null): string {
   const result = state.phase === 'won' && time !== null ? ` ${say(t.sharedWin, { time: timeText(time), n: state.session.at })}` : ''
   return `${say(t.shared, { game: gameName(t, state), code: codeOf(state) })}${result}\n${linkOf(state)}`
 }

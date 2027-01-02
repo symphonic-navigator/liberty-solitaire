@@ -2,7 +2,8 @@
 import { KINDS, isGame } from './games'
 import type { GameId, Kind } from './games/kind'
 import { scoreOf, type GameRecord, type Line, type Win } from './record'
-import { isObject, packGame, packRecord, unpackGame, unpackRecord, type SavedGame } from './saves'
+import { isObject, packGame, packRecord, packVegas, unpackGame, unpackRecord, unpackVegas, type SavedGame } from './saves'
+import { NO_VEGAS, type VegasRecord } from './vegas'
 
 const FORMAT = 'liberty-solitaire'
 const VERSION = 1
@@ -13,13 +14,14 @@ export interface Progress {
   readonly records: Partial<Readonly<Record<GameId, GameRecord>>>
   /** Games that were not finished. */
   readonly games: Partial<Readonly<Record<GameId, SavedGame>>>
+  readonly vegas: VegasRecord
 }
 
 /** Other parts may add fields of their own beside these: whoever doesn't know a field leaves it alone. */
-export function writeProgress({ savedAt, records, games }: Progress): string {
+export function writeProgress({ savedAt, records, games, vegas }: Progress): string {
   const each = <T>(values: Partial<Record<GameId, T>>, pack: (kind: Kind, value: T) => object) =>
     Object.fromEntries(KINDS.flatMap((kind) => (values[kind.id] ? [[kind.id, pack(kind, values[kind.id]!)]] : [])))
-  return JSON.stringify({ format: FORMAT, version: VERSION, savedAt, records: each(records, packRecord), games: each(games, packGame) })
+  return JSON.stringify({ format: FORMAT, version: VERSION, savedAt, records: each(records, packRecord), games: each(games, packGame), vegas: packVegas(vegas) })
 }
 
 /** All or nothing: a file that is damaged anywhere is refused as a whole. */
@@ -54,7 +56,10 @@ export function readProgress(text: string): Progress | 'bad' | 'newer' {
     if (!known) return 'bad'
     read.games[kind.id] = known
   }
-  return { savedAt, ...read }
+  // Files from before there was Vegas have nothing about it.
+  const vegas = data.vegas === undefined ? NO_VEGAS : unpackVegas(data.vegas)
+  if (!vegas || (isObject(data.vegas) && Array.isArray(data.vegas.games) && data.vegas.games.length !== vegas.games.length)) return 'bad'
+  return { savedAt, ...read, vegas }
 }
 
 const keyOf = ({ mode, deal, at }: Win | Line) => `${mode}:${deal}:${at}`
@@ -86,8 +91,8 @@ export function mergeRecords(mine: GameRecord, theirs: GameRecord): GameRecord {
 }
 
 /** What to tell the player about it before it is added. */
-export function summaryOf({ records }: Progress): { readonly games: number; readonly score: number } {
-  let games = 0
+export function summaryOf({ records, vegas }: Progress): { readonly games: number; readonly score: number } {
+  let games = vegas.games.length
   let score = 0
   for (const kind of KINDS) {
     const record = records[kind.id]

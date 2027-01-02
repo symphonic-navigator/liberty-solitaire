@@ -8,6 +8,7 @@ import { solvableOf } from '../record'
 import { linesOf, numbersOf, solvablePlayedOf, type Numbers } from '../statistics'
 import { Choice } from './Choice'
 import type { PageProps } from './Menu'
+import { VegasStatistics } from './VegasStatistics'
 
 export function Statistics({ game, state, t, number, language }: PageProps) {
   const [tab, setTab] = useState<GameId | 'all'>(state.game)
@@ -72,12 +73,13 @@ export function Statistics({ game, state, t, number, language }: PageProps) {
           ))}
         </tbody>
       </table>
-      {isEmpty && <p className="mb-3 text-center">{t.noGames}</p>}
+      {isEmpty && !(tab === 'klondike' && state.vegasGames.length) && <p className="mb-3 text-center">{t.noGames}</p>}
       {(solvablePlayed > 0 || solvableWon > 0) && (
         <p className="mb-2 text-base/snug">{t.solvableOnly}: {t.played}: {number(solvablePlayed)} · {t.won}: {number(solvableWon)} · {say(t.worth, { points: say(t.points, { points: number(solvable.reduce((all, one) => all + one.worth, 0)) }) })}</p>
       )}
       {(old.played > 0 || old.won > 0) && <p className="mb-2 text-base/snug">{say(t.before, { played: number(old.played), won: number(old.won) })}</p>}
       {tab !== 'all' && !isEmpty && <button className="button mt-3 w-full" onClick={() => setAsks(true)}>{t.reset}</button>}
+      {tab === 'klondike' && <VegasStatistics game={game} state={state} t={t} number={number} language={language} />}
     </>
   )
 }

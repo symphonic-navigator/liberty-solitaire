@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CopyButton } from './CopyButton'
-import { gainOf, totalOf, type GameState } from './game'
+import { balanceOf, cashNow, gainOf, totalOf, type GameState } from './game'
 import { kindOf } from './games'
 import type { Jukebox } from './jukebox'
 import { say, type Texts } from './languages'
@@ -8,7 +8,7 @@ import { drawLaunch, FIRST_IGNITION, igniteAt, launchLength } from './launch'
 import { calm } from './motion'
 import { shareText } from './names'
 import { pointsFor } from './record'
-import { Score } from './Score'
+import { Cash, dollars, Score } from './Score'
 import { Key, type Shown } from './Key'
 import type { Sounds } from './sound/player'
 
@@ -27,6 +27,7 @@ export function Win({ state, t, language, jukebox, sounds, symbols, played, onNe
   const [counted, setCounted] = useState(false)
   const { wins } = state.record
   const gain = gainOf(state)
+  const cash = cashNow(state)
   const kind = kindOf(state.game)
   const points = (n: number) => say(t.points, { points: n.toLocaleString(language) })
 
@@ -109,11 +110,15 @@ export function Win({ state, t, language, jukebox, sounds, symbols, played, onNe
         <div className="framed relative mx-4 mt-[30vh] px-8 py-7 text-center sm:px-14" role="alertdialog" aria-label={t.wonTitle}>
           <h2 className="font-title text-4xl text-gold sm:text-6xl">{t.wonTitle}</h2>
           <p className="mt-3 text-lg">{t[kind.board.homes.length > 4 ? 'wonTextEight' : 'wonText']}</p>
-          {gain
+          {state.vegas
+            ? <p className={state.again ? 'mx-auto my-3 max-w-md text-gold' : 'my-3 font-title text-3xl text-gold'}>{state.chosen ? t.vegas.winChosen : state.again ? t.vegas.winAgain : dollars(cash, language)}</p>
+            : gain
             ? <p className="my-3 font-title text-3xl text-gold">+{points(gain)}</p>
             : <p className="mx-auto my-3 max-w-md text-gold">{state.chosen ? t.winChosen : state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(kind, state.mode, state.level ?? undefined)) })}</p>}
           <div className="mb-5 flex justify-center">
-            <Score value={totalOf(state, counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />
+            {state.vegas
+              ? <Cash game={null} balance={balanceOf(state) - (counted ? 0 : cash)} t={t} language={language} />
+              : <Score value={totalOf(state, counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />}
           </div>
           <div className="flex flex-wrap justify-center gap-3">
             <button className="button chosen" autoFocus onClick={onNext}>{t.newGame}<Key shown={symbols} command="press" /></button>
