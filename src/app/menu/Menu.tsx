@@ -7,6 +7,7 @@ import type { Sounds } from '../sound/player'
 import { Comfort } from './Comfort'
 import { Main } from './Main'
 import { SoundAndLanguage } from './SoundAndLanguage'
+import { Statistics } from './Statistics'
 
 export interface PageProps {
   game: Game
@@ -25,6 +26,7 @@ export interface PageProps {
 
 /** The pages behind the menu, in the order of their buttons. Another one is one more line here. */
 const PAGES = {
+  statistics: { title: (t: Texts) => t.statistics, Page: Statistics, wide: true },
   comfort: { title: (t: Texts) => t.comfort, Page: Comfort },
   sound: { title: (t: Texts) => t.soundAndLanguage, Page: SoundAndLanguage },
 } satisfies Record<string, { title: (t: Texts) => string; Page: ComponentType<PageProps>; wide?: boolean }>

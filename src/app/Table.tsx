@@ -3,7 +3,7 @@ import { PALETTE, sign } from '../art/art-deco/cards'
 import type { Card, House, Move, Table as Cards } from '../engine/table'
 import { Back, Front } from './CardView'
 import { targetsOf, type CursorState } from './cursor'
-import type { Game, GameState } from './game'
+import { passNow, type Game, type GameState } from './game'
 import { kindOf } from './games'
 import type { Board } from './games/kind'
 import { cardName, type Texts } from './languages'
@@ -38,6 +38,7 @@ interface Shown extends Place {
 export function Table({ game, state, cursor, sounds, t, delay, view }: { game: Game; state: GameState; cursor: CursorState; sounds: Sounds; t: Texts; delay: number; view: View }) {
   const { table } = state.session
   const kind = kindOf(state.game)
+  const spent = state.vegas && !state.lesson && passNow(state).n === passNow(state).all
   const { board } = game
   const box = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<number, HTMLElement>())
@@ -67,6 +68,15 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
     const observer = new ResizeObserver(measure)
     observer.observe(box.current!)
     return () => observer.disconnect()
+  }, [])
+
+  // The browser shall see no gesture of its own in what a finger does here: after a quick drag it would take the next tap
+  // on a button for the end of a swipe, and a long press would bring up a magnifier. React can't add such a listener.
+  useEffect(() => {
+    const table = box.current!
+    const mine = (e: TouchEvent) => { if (e.cancelable) e.preventDefault() }
+    table.addEventListener('touchstart', mine, { passive: false })
+    return () => table.removeEventListener('touchstart', mine)
   }, [])
 
   // The state is always ahead; the cards on the page follow it from where they were last seen.
@@ -239,7 +249,7 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
       data-testid="table"
     >
       {piles.map(([pile, place]) => (
-        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} turns={pile === 'stock' && !board.stockBy} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
+        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} stock={pile !== 'stock' || board.stockBy ? null : spent ? 'spent' : 'turns'} lit={aim === pile} open={!!hand?.targets.includes(pile)} empty={!table[pile]!.length} size={side} place={aim === pile || hand?.targets.includes(pile) ? litPlace(pile, table[pile]!, layout) : place} />
       ))}
       {byId.map(({ pile, card, count }) => (
         <div
@@ -352,8 +362,8 @@ function litPlace(pile: string, cards: readonly Card[], layout: Layout) {
 interface SlotProps {
   pile: string
   name: string
-  /** A stock that can be turned over and used again. */
-  turns: boolean
+  /** A stock that can be turned over and used again, or, in Vegas, one that can't any more. */
+  stock: 'turns' | 'spent' | null
   lit: boolean
   /** The held card may go here as well. */
   open: boolean
@@ -362,7 +372,7 @@ interface SlotProps {
   place: { x: number; y: number }
 }
 
-function Slot({ pile, name, turns, lit, open, empty, size, place }: SlotProps) {
+function Slot({ pile, name, stock, lit, open, empty, size, place }: SlotProps) {
   const house = isHouse(pile) ? pile : undefined
   const marked = lit || open
   return (
@@ -376,7 +386,8 @@ function Slot({ pile, name, turns, lit, open, empty, size, place }: SlotProps) {
       {(!marked || empty) && (
         <svg viewBox="0 0 200 300" className="size-full" aria-hidden="true">
           {house && <path d={sign(house, 100, 150, 46)} fill="none" stroke={PALETTE[house].tone} strokeWidth="2.5" />}
-          {turns && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}
+          {stock === 'spent' && <path d="M62 150a38 38 0 1 0 76 0a38 38 0 1 0-76 0M73 177l54-54" fill="none" stroke="#7a4a35" strokeWidth="5" data-testid="spent" />}
+          {stock === 'turns' && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}
         </svg>
       )}
     </div>

@@ -12,7 +12,7 @@ test.use({ viewport: UPRIGHT, hasTouch: true, isMobile: true })
 const wayOf = ({ id }: Kind) => (ways as Partial<Record<string, { deal: number; moves: Move[] }>>)[id]
 const PLAYED = KINDS.filter(wayOf)
 
-async function open(page: Page, { id, version }: Kind, deal: number, settings: object = {}) {
+async function open(page: Page, { id, version }: Kind, deal: number, settings: object = {}, game: object = {}) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -21,7 +21,7 @@ async function open(page: Page, { id, version }: Kind, deal: number, settings: o
     localStorage.setItem('liberty-solitaire/settings', settings!)
     localStorage.setItem(key!, game!)
   }, [JSON.stringify({ game: id, sounds: 0, music: false, speed: 'none', [id]: { taught: true }, ...settings }), `liberty-solitaire/${id === 'klondike' ? '' : `${id}/`}game`,
-    JSON.stringify({ rules: id, version, deal, [id === 'klondike' ? 'draw' : 'mode']: 1, level: 'easy', counted: false, at: 0, moves: [] })])
+    JSON.stringify({ rules: id, version, deal, [id === 'klondike' ? 'draw' : 'mode']: 1, level: 'easy', counted: false, at: 0, moves: [], ...game })])
   await page.goto('/')
   await page.getByTestId('doors').getByRole('button').tap()
   await expect(page.getByTestId('doors')).toHaveCount(0)
@@ -45,8 +45,6 @@ function tapper(page: Page) {
   }
 }
 async function finish(page: Page) {
-  // Chromium makes no click of a tap that follows a drag within a tenth of a second. No hand is that fast.
-  await page.waitForTimeout(400)
   await page.getByRole('button', { name: 'Finish' }).tap()
   await expect(page.getByTestId('launch')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('alertdialog')).toContainText('+1,000', { timeout: 15_000 })
@@ -67,26 +65,27 @@ async function finger(page: Page) {
 }
 
 for (const kind of PLAYED) {
-  for (const [name, size] of [['upright', UPRIGHT], ['sideways', SIDEWAYS]] as const) {
-    test(`${kind.name}, ${name}: a whole game by taps alone`, async ({ page }) => {
-      test.setTimeout(90_000)
-      await page.setViewportSize(size)
-      const { deal, moves } = wayOf(kind)!
-      const errors = await open(page, kind, deal)
-      const tap = tapper(page)
-      let table = kind.deal(deal, 1)
-      for (const move of moves) {
-        await tap(table, move)
-        table = applySteps(table, kind.steps(table, move, 1)!)
-        await lies(page, table, move)
-      }
-      await finish(page)
-      expect(errors).toEqual([])
-    })
-  }
+  // One game in each position; the layout tests cover the other one.
+  const [tapping, dragging] = kind.id === 'spider' ? [SIDEWAYS, UPRIGHT] : [UPRIGHT, SIDEWAYS]
+  test(`${kind.name}: a whole game by taps alone`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(tapping)
+    const { deal, moves } = wayOf(kind)!
+    const errors = await open(page, kind, deal)
+    const tap = tapper(page)
+    let table = kind.deal(deal, 1)
+    for (const move of moves) {
+      await tap(table, move)
+      table = applySteps(table, kind.steps(table, move, 1)!)
+      await lies(page, table, move)
+    }
+    await finish(page)
+    expect(errors).toEqual([])
+  })
 
   test(`${kind.name}: a whole game by dragging alone`, async ({ page }) => {
     test.setTimeout(90_000)
+    await page.setViewportSize(dragging)
     const { deal, moves } = wayOf(kind)!
     const errors = await open(page, kind, deal, { oneClick: false })
     const touch = await finger(page)
@@ -130,6 +129,21 @@ test('the held card floats above the finger, and turning the phone puts it back'
   const slot = await box(page, '[data-slot=column7]')
   await expect.poll(async () => (await box(page, card)).x).toBeCloseTo(slot.x, 0)
   expect(errors).toEqual([])
+})
+
+test('a button answers right after a quick flick on the table', async ({ page }) => {
+  await open(page, klondike, 1, { oneClick: false })
+  const touch = await finger(page)
+  const { x, y } = await box(page, '[data-slot=column7]')
+  const music = page.getByRole('button', { name: 'Music' })
+  for (const pressed of ['true', 'false', 'true', 'false', 'true']) {
+    await touch('touchStart', x + 20, y + 20)
+    await touch('touchMove', x - 50, y + 60)
+    await touch('touchMove', x - 100, y + 100)
+    await touch('touchEnd')
+    await music.tap()
+    await expect(music).toHaveAttribute('aria-pressed', pressed)
+  }
 })
 
 test('a double tap moves one card only, and a tap beside a card counts for it', async ({ page }) => {
@@ -180,7 +194,7 @@ test('the phone may be turned in the middle of a game and of a launch', async ({
 const SIZES = [[360, 560], [390, 664], [430, 740], [640, 300], [844, 340], [930, 380]] as const
 for (const language of ['en', 'de', 'fr', 'es', 'it']) {
   test(`everything fits on every phone: ${language}`, async ({ page }) => {
-    await open(page, PLAYED.at(-1)!, 1, { language, counters: true })
+    await open(page, klondike, 1, { language, counters: true, vegas: true }, { vegas: true })
     /** Buttons that are too small, cut off, or outside; and anything that lies over something else in the bars. */
     const wrong = () => page.evaluate(() => {
       const list: string[] = []

@@ -11,7 +11,7 @@ interface Props<T> {
 
 /** A row of buttons of which one is chosen. */
 export function Choice<T extends string | number | boolean | null>({ title, name, options, value, onChoose, across = 2 }: Props<T>) {
-  const columns = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }[across]
+  const columns = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-2 sm:grid-cols-4' }[across]
   return (
     <>
       {title && <h3 className="mt-5 mb-2 font-semibold">{title}</h3>}

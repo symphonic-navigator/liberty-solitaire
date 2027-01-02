@@ -64,7 +64,7 @@ describe('a game', () => {
     vi.runAllTimers()
     expect(game.state.phase).toBe('won')
     expect(scoreOf(kind, game.state.record.wins)).toBe(1000)
-    expect(game.state.record).toMatchObject({ played: 1, won: 1 })
+    expect(game.state.record.lines).toMatchObject([{ deal: won.deal, won: true, winnable: 'yes', level: 'easy', moves: game.state.session.at }])
   })
   it('a second press skips to the win', () => {
     const game = start()
@@ -101,11 +101,12 @@ describe('a game', () => {
   })
   it('counts a deal as played with its first move, once', () => {
     const game = start()
-    expect(game.state.record.played).toBe(0)
-    game.draw(); game.undo(); game.draw()
-    expect(game.state.record.played).toBe(1)
     game.newDeal()
-    expect(game.state.record.played).toBe(1)
+    expect(game.state.record).toMatchObject({ seen: [], lines: [] })
+    game.draw(); game.undo(); game.draw()
+    expect(game.state.record).toMatchObject({ seen: [77], lines: [] })
+    game.newDeal()
+    expect(game.state.record).toMatchObject({ seen: [77], lines: [{ deal: 77, won: false }] })
   })
   it('takes a new draw mode for the next deal only', () => {
     const game = start()
@@ -126,7 +127,7 @@ describe('saving', () => {
     expect(again.state.deal).toBe(won.deal)
     expect(again.state.session).toEqual(game.state.session)
     again.draw()
-    expect(again.state.record.played).toBe(1)
+    expect(again.state.record.seen).toEqual([won.deal])
   })
   it('keeps score, statistics and settings', () => {
     const storage = memory()
@@ -135,7 +136,7 @@ describe('saving', () => {
     win(game)
     const again = start(storage)
     expect(again.state.record).toEqual(game.state.record)
-    expect(again.state.settings).toEqual({ mode: 3, level: 'easy', solvable: false, taught: false, language: 'it', music: true, volume: 0.6, sounds: 0.6, oneClick: null, speed: 'normal', leftHanded: false, highContrast: false, counters: false })
+    expect(again.state.settings).toEqual({ mode: 3, level: 'easy', solvable: false, vegas: false, taught: false, language: 'it', music: true, volume: 0.6, sounds: 0.6, oneClick: null, speed: 'normal', leftHanded: false, highContrast: false, counters: false })
   })
   it('deals anew after a won game, without paying twice', () => {
     const storage = memory()
@@ -233,7 +234,7 @@ describe('levels', () => {
   it('counts games under "solvable deals only" apart and without points', () => {
     const solvable = new Game({ storage: memory({ 'liberty-solitaire/settings': '{"solvable":true}' }), nextDeal: () => ({ deal: won.deal, level: 'hard', again: false }), now: () => 1 })
     win(solvable)
-    expect(solvable.state.record).toMatchObject({ played: 0, won: 0, solvablePlayed: 1 })
+    expect(solvable.state.record).toMatchObject({ played: 0, won: 0, solvablePlayed: 0, lines: [{ solvable: true, won: true }] })
     expect(scoreOf(kind, solvable.state.record.wins)).toBe(0)
     expect(solvableOf(kind, solvable.state.record.wins)).toEqual({ won: 1, worth: 2500 })
   })
@@ -301,7 +302,7 @@ describe('giving up', () => {
     expect(gainOf(game.state)).toBe(0)
     win(game)
     expect(game.state.phase).toBe('won')
-    expect(game.state.record).toMatchObject({ played: 1, won: 0, wins: [] })
+    expect(game.state.record).toMatchObject({ lines: [{ won: false }], wins: [] })
   })
   it('a retry is still a retry after a reload', () => {
     const storage = memory()

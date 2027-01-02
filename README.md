@@ -11,7 +11,7 @@ king. Win, and the four towers lift off.
 
 ## State
 
-Three games: **Klondike** with draw 1 or draw 3, **FreeCell**, and **Spider** with one or two houses. FreeCell and Spider offer a short
+Three games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, and **Spider** with one or two houses. FreeCell and Spider offer a short
 tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
 Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
@@ -46,6 +46,16 @@ deals measured.
 
 `pnpm rate` makes Klondike's list anew, `pnpm rate:more freecell` and `pnpm rate:more spider` the others, with the same result every
 time. Klondike takes about half an hour on four cores.
+
+## Vegas
+
+Klondike can also be played for money that doesn't exist. A game costs $52, every card you bring home pays $5, and the stock can be gone through
+once with draw 1, three times with draw 3. So a game you can't win can still be a good one. A simple simulated player loses about $3 to $5 a game
+on average; you should do better.
+
+The balance runs on from game to game and may go below zero. It buys nothing, and it has nothing to do with your score. The cards come from a
+really shuffled deck, without levels. Undo is free here too, and gives back money and passes. Hints, "Finish" and the message that there is
+nothing more to earn all keep to the passes you have left.
 
 ## Sound
 

@@ -6,7 +6,8 @@ import type { Cursor, Direction } from './cursor'
 import { Dialog } from './Dialog'
 import { Doors, type DoorState } from './Doors'
 import { isSlider, moveFocus, pressFocused } from './focus'
-import { gainOf, totalOf, type Game } from './game'
+import { homeOf } from '../rules/klondike/vegas'
+import { balanceOf, cashNow, gainOf, passNow, totalOf, type Game } from './game'
 import { kindOf } from './games'
 import type { GameId } from './games/kind'
 import type { Jukebox } from './jukebox'
@@ -14,8 +15,8 @@ import { Key, type Shown } from './Key'
 import { pickLanguage, say, texts } from './languages'
 import { Menu } from './menu/Menu'
 import { setSpeed } from './motion'
-import { oddsText } from './names'
-import { Score } from './Score'
+import { modeName, oddsText } from './names'
+import { Cash, dollars, Score } from './Score'
 import { Seat } from './seat'
 import type { Sounds } from './sound/player'
 import { Table } from './Table'
@@ -81,18 +82,24 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   useEffect(() => void document.documentElement.classList.toggle('still', settings.speed === 'none'), [settings.speed])
 
   const gain = gainOf(state)
+  const vegas = state.vegas && !lesson
+  const cash = state.again ? null : cashNow(state)
+  const inHand = { n: homeOf(session.table), cash: dollars(cash ?? 0, language) }
   // The odds belong to the list. A deal from before the list has none.
   const isListed = useMemo(() => !!kind.verdictOf(deal, mode), [kind, deal, mode])
   const about = lesson
     ? [kind.name, t.howTo, say(t.lessonOf, { n: lesson.at + 1, all: kind.lessons.length })]
-    : [t.levels[level], gain ? number(gain) : t.noPoints]
+    : vegas
+      ? [t.vegas.name, modeName(t, kind, mode), say(t.vegas.pass, passNow(state)), ...(state.again ? [t.vegas.noMoney] : [])]
+      : [t.levels[level], gain ? number(gain) : t.noPoints]
   if (!lesson && state.game !== 'klondike') about.unshift(kind.name)
-  if (!lesson && (state.solvable || (!state.again && isListed))) about.push(oddsText(t, kind, mode, level, state.solvable))
+  // The odds are counted for endless passes, so in Vegas they would be wrong.
+  if (!lesson && !vegas && (state.solvable || (!state.again && isListed))) about.push(oddsText(t, kind, mode, level, state.solvable))
 
   const newGame = () => {
     if (lesson) return game.stopTeaching()
     if (phase === 'won') setDoors('closing')
-    else if (phase !== 'over' && session.at > 0) return state.lost ? game.giveUp() : setOpen('leave')
+    else if (phase !== 'over' && session.played.length > 0) return state.lost ? game.giveUp() : setOpen('leave')
     else game.newDeal()
   }
   const arrive = () => {
@@ -323,9 +330,12 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     <div className={`rays safe flex h-dvh flex-col ${settings.leftHanded ? 'left-handed sideways:flex-row-reverse' : 'sideways:flex-row'} ${shown ? 'by-hand' : ''}`}>
       <header inert={shut} className={`flex h-14 shrink-0 items-center gap-4 border-b border-gold/40 bg-night/60 px-4 upright:gap-2 upright:px-2 sideways:h-full sideways:w-20 sideways:flex-col-reverse sideways:justify-end sideways:gap-2 ${settings.leftHanded ? 'sideways:border-l' : 'sideways:border-r'} sideways:border-b-0 sideways:px-0 sideways:py-2`}>
         <h1 className="mr-auto truncate pt-1 font-title text-xl text-gold sm:text-2xl upright:hidden sideways:hidden">Liberty Solitaire</h1>
-        <p className="hidden truncate pt-1 lg:block sideways:hidden!" data-testid="about">{about.join(' · ')}</p>
-        {settings.counters && !lesson && <Clock game={game} t={t} className="hidden pt-1 whitespace-nowrap lg:inline sideways:block! sideways:text-center sideways:text-xs/4 sideways:whitespace-normal!" />}
-        <Score value={totalOf(state)} label={t.score} language={language} testId="score" />
+        <p className={`hidden truncate pt-1 ${vegas ? 'xl:block' : 'lg:block'} sideways:hidden!`} data-testid="about">{about.join(' · ')}</p>
+        {settings.counters && !lesson && <Clock game={game} t={t} className={`hidden pt-1 whitespace-nowrap ${vegas ? 'xl:inline' : 'lg:inline'} sideways:block! sideways:text-center sideways:text-xs/4 sideways:whitespace-normal!`} />}
+        {vegas && cash !== null && <p className="hidden text-center text-xs/4 sideways:block">{t.vegas.thisGame}<br />{dollars(cash, language)}</p>}
+        {vegas
+          ? <Cash game={cash} balance={balanceOf(state)} t={t} language={language} />
+          : <Score value={totalOf(state)} label={t.score} language={language} testId="score" />}
         <button className="button px-3!" aria-label={t.music} aria-pressed={settings.music} title={`${t.music} (M)`} onClick={toggleMusic} onMouseDown={keepFocus}>
           <svg viewBox="0 0 24 24" className="-mt-1 size-6" aria-hidden="true">
             <path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" strokeWidth="2.5" />
@@ -338,7 +348,8 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
           <span className="max-sm:hidden"><Key shown={shown} command="menu" /></span>
         </button>
       </header>
-      <p className="border-b border-gold/40 bg-night/60 pt-1 text-center text-base lg:hidden upright:text-sm/6 sideways:hidden">{about.join(' · ')}{settings.counters && !lesson && <> · <Clock game={game} t={t} className="whitespace-nowrap" /></>}</p>
+      {/* Vegas has two sums to show, so it needs this second line on wider screens too. */}
+      <p className={`border-b border-gold/40 bg-night/60 pt-1 text-center text-base ${vegas ? 'xl:hidden' : 'lg:hidden'} upright:text-sm/6 sideways:hidden!`}>{[...about, ...(vegas && cash !== null ? [`${t.vegas.thisGame} ${dollars(cash, language)}`.replaceAll(' ', '\u00a0')] : [])].join(' · ')}{settings.counters && !lesson && <> · <Clock game={game} t={t} className="whitespace-nowrap" /></>}</p>
 
       {/* Mounted when the doors begin to open, so that the cards are dealt before the player's eyes. */}
       {doors === 'closed' ? <div className="flex-1" /> : <Table key={`${state.game} ${lesson?.at ?? ''}`} game={game} state={state} cursor={place} sounds={sounds} t={t} delay={doors === 'opening' ? 1000 : 0} view={view} />}
@@ -394,8 +405,8 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
         // Between Undo and New game, which are the two ways on. Above them where there is no room.
         <div className="framed message z-2400 mx-auto flex max-w-2xl items-center gap-4 py-3 pr-4 pl-6 lg:bottom-2" role="alert">
           <div className="flex-1">
-            <h2 className="font-title text-xl text-gold">{t.lostTitle}</h2>
-            <p className="text-base/tight">{kind.board.columns.some((column) => session.table[column]!.some((card) => !card.faceUp)) ? t.lostText : t.lostTextOpen}</p>
+            <h2 className="font-title text-xl text-gold">{vegas ? t.vegas.lostTitle : t.lostTitle}</h2>
+            <p className="text-base/tight">{vegas ? t.vegas.lostText : kind.board.columns.some((column) => session.table[column]!.some((card) => !card.faceUp)) ? t.lostText : t.lostTextOpen}</p>
           </div>
           <button className="button px-4! text-xl" aria-label={t.close} onClick={() => setQuiet(true)}>×</button>
         </div>
@@ -407,6 +418,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
 
       {open === 'leave' && (
         <Dialog title={t.leaveTitle} onClose={close}>
+          {vegas && !state.again && <p className="mb-2 text-gold">{say(t.vegas.leaveText, inHand)}</p>}
           <p className="mb-6">{t.leaveText}</p>
           <div className="flex flex-wrap gap-3">
             <button className="button chosen" onClick={() => { close(); game.giveUp() }}>{t.newGame}</button>
@@ -428,10 +440,11 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
       {truth && (
         // Once the truth is out, this game is over: closing the message begins the next one.
         <Dialog title={t[`${truth}Title`]} onClose={newGame}>
-          <p className="mb-6" role="status">{t[`${truth}Text`]}</p>
+          {vegas && !state.again && <p className="mb-2 text-gold" data-testid="cashed">{say(t.vegas.cashed, inHand)}</p>}
+          <p className="mb-6" role="status">{vegas && truth !== 'looking' ? t.vegas[`${truth}Text`] : t[`${truth}Text`]}</p>
           <div className="flex flex-wrap gap-3">
             <button className="button chosen" autoFocus onClick={newGame}>{t.newGame}</button>
-            {truth !== 'no' && <button className="button" onClick={() => game.tryAgain()}>{t.tryAgain} ({t.noPoints})</button>}
+            {truth !== 'no' && <button className="button" onClick={() => game.tryAgain()}>{t.tryAgain} ({vegas ? t.vegas.noMoney : t.noPoints})</button>}
           </div>
         </Dialog>
       )}

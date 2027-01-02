@@ -68,7 +68,7 @@ describe('several games', () => {
     game.move(game.legalMoves()[0]!)
     game.switchTo('klondike')
     expect(game.state.settings).toMatchObject({ mode: 3, level: 'hard', solvable: true, language: 'fr' })
-    expect(game.state.record.played).toBe(0)
+    expect(game.state.record.seen).toEqual([])
     expect(start(storage).state.settings).toEqual(game.state.settings)
   })
   it('a save and a score from before there were several belong to Klondike', () => {

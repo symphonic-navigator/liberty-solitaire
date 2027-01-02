@@ -137,7 +137,8 @@ export class Cursor {
   /** Something changed on the table, by whomever. */
   private follow() {
     const { table } = this.game.state.session
-    if (this.kind !== this.game.kind) {
+    // In Vegas the rules change with the passes, but the table stays.
+    if (this.kind.id !== this.game.kind.id) {
       // Another game has other places and other cards. The cursor begins anew.
       this.kind = this.game.kind
       this.table = table
