@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { handed, type Kind } from '../../src/app/games/kind'
 import { KINDS } from '../../src/app/games'
-import { targetsOf } from '../../src/app/cursor'
-import { applySteps, type Move, type Table } from '../../src/engine/table'
+import { applySteps, type Table } from '../../src/engine/table'
+import { firstWinByClicks } from '../support/clicks'
 
 // The comfort settings in a real browser, in every game.
 const DEAL = 1
 
-async function open(page: Page, { id, version }: Kind, settings: object = {}) {
+async function open(page: Page, { id, version }: Kind, settings: object = {}, deal = DEAL) {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -16,7 +16,7 @@ async function open(page: Page, { id, version }: Kind, settings: object = {}) {
     localStorage.setItem('liberty-solitaire/settings', settings!)
     localStorage.setItem(key!, game!)
   }, [JSON.stringify({ game: id, sounds: 0, music: false, [id]: { taught: true }, ...settings }), `liberty-solitaire/${id === 'klondike' ? '' : `${id}/`}game`,
-    JSON.stringify({ rules: id, version, deal: DEAL, [id === 'klondike' ? 'draw' : 'mode']: 1, level: 'easy', counted: false, at: 0, moves: [] })])
+    JSON.stringify({ rules: id, version, deal, [id === 'klondike' ? 'draw' : 'mode']: 1, level: 'easy', counted: false, at: 0, moves: [] })])
   await page.goto('/')
   await page.getByRole('button', { name: 'Step in' }).click()
   await expect(page.getByTestId('doors')).toHaveCount(0)
@@ -24,48 +24,36 @@ async function open(page: Page, { id, version }: Kind, settings: object = {}) {
 }
 const still = (page: Page) => expect.poll(() => page.evaluate(() => document.getAnimations().length), { intervals: [20] }).toBe(0)
 
-/** Pyramid counts its passes with piles that nobody sees. */
-const shown = (table: Table) => Object.entries(table).filter(([pile]) => pile !== 'passes' && pile !== 'past')
-
-/** A game in which each move goes where one click sends it, as far as it leads. */
-function clicks(kind: Kind, most: number) {
-  let table = kind.deal(DEAL, 1)
-  const made: { table: Table; move: Move; after: Table }[] = []
-  const seen = new Set<string>()
-  while (made.length < most) {
-    const legal = kind.legalMoves(table, 1)
-    const choices = legal.filter((m) => m.from !== 'stock' && m.to !== 'stock' && !kind.board.homes.includes(m.from) && targetsOf(kind, kind.board, table, legal, { pile: m.from, count: m.count })[0] === m.to)
-    const fresh = [...choices, ...legal.filter((m) => m.from === 'stock')].find((m) => !seen.has(JSON.stringify(applySteps(table, kind.steps(table, m, 1)!))))
-    if (!fresh) break
-    const after = applySteps(table, kind.steps(table, fresh, 1)!)
-    seen.add(JSON.stringify(after))
-    made.push({ table, move: fresh, after })
-    table = after
-  }
-  return made
-}
-
 for (const kind of KINDS) {
   for (const leftHanded of [false, true]) {
-    test(`${kind.name} by single clicks${leftHanded ? ', left-handed' : ''}`, async ({ page }) => {
-      const errors = await open(page, kind, { oneClick: true, leftHanded, speed: 'none' })
-      const made = clicks(kind, 25)
-      expect(made.length).toBeGreaterThan(8)
-      for (const { table, move, after } of made) {
-        await still(page)
-        const spot = move.from === 'stock' ? '[data-slot=stock]' : `[data-card="${table[move.from]!.at(-move.count)!.id}"]`
-        const { x, y, width } = (await page.locator(spot).boundingBox())!
-        await page.mouse.click(x + width / 2, y + 8)
-        // Where cards are cleared away, a click sends only what has one partner. Otherwise the partner is clicked as well.
-        if (kind.clears && move.from !== 'stock' && targetsOf(kind, kind.board, table, kind.legalMoves(table, 1), { pile: move.from, count: 1 }).length > 1) {
-          const partner = (await page.locator(`[data-card="${table[move.to]!.at(-1)!.id}"]`).boundingBox())!
-          await page.mouse.click(partner.x + width / 2, partner.y + 8)
-        }
-        for (const [pile, cards] of shown(after)) await expect(page.locator(`[data-card][data-pile=${pile}]`)).toHaveCount(cards.length)
+    test(`a whole game of ${kind.name} by single clicks${leftHanded ? ', left-handed' : ''}`, async ({ page }) => {
+      test.setTimeout(120_000)
+      const { deal, clicks } = firstWinByClicks(kind, leftHanded)
+      const errors = await open(page, kind, { oneClick: true, leftHanded, speed: 'none' }, deal)
+      const isThere = async (table: Table, piles: string[]) => {
+        // Pyramid counts its passes with piles that nobody sees.
+        for (const pile of piles.filter((pile) => pile !== 'passes' && pile !== 'past')) await expect(page.locator(`[data-card][data-pile=${pile}]`)).toHaveCount(table[pile]!.length)
       }
-      // The right mouse button takes moves back.
-      await page.mouse.click(640, 690 - 100, { button: 'right' })
-      for (const [pile, cards] of shown(made.at(-1)!.table)) await expect(page.locator(`[data-card][data-pile=${pile}]`)).toHaveCount(cards.length)
+      for (const [i, { table, move, after }] of clicks.entries()) {
+        const spot = move.from === 'stock' || move.to === 'stock' ? '[data-slot=stock]' : `[data-card="${table[move.from]!.at(-move.count)!.id}"]`
+        const { x, y, width } = (await page.locator(spot).boundingBox())!
+        // Fast clicks on the same spot would be a double click.
+        await page.mouse.click(x + width * (0.1 + 0.1 * (i % 8)), y + 8)
+        // Where cards are cleared away, a click sends only what has one partner. Otherwise the partner is clicked as well.
+        if (kind.clears && move.from !== 'stock' && move.to !== 'stock' && kind.legalMoves(table, 1).filter((m) => m.from === move.from && m.to !== 'stock').length > 1) {
+          const partner = (await page.locator(`[data-card="${table[move.to]!.at(move.to === move.from ? -2 : -1)!.id}"]`).boundingBox())!
+          await page.mouse.click(partner.x + width * 0.1, partner.y + 8)
+        }
+        await isThere(after, [move.from, move.to])
+      }
+      // The right mouse button takes the last move back.
+      const last = clicks.at(-1)!
+      await page.mouse.click(640, 590, { button: 'right' })
+      await isThere(last.table, Object.keys(last.table))
+      await page.keyboard.press('Control+y')
+      await page.keyboard.press('f')
+      await page.keyboard.press('f')
+      await expect(page.getByRole('alertdialog')).toContainText('+1,000')
       expect(errors).toEqual([])
     })
   }
@@ -139,7 +127,7 @@ test('the tutorial of Klondike is played by mouse', async ({ page }) => {
     let now = table
     for (const move of moves) {
       await still(page)
-      const spot = move.from === 'stock' ? '[data-slot=stock]' : `[data-card="${now[move.from]!.at(-move.count)!.id}"]`
+      const spot = move.from === 'stock' || move.to === 'stock' ? '[data-slot=stock]' : `[data-card="${now[move.from]!.at(-move.count)!.id}"]`
       const { x, y, width } = (await page.locator(spot).boundingBox())!
       await page.mouse.click(x + width / 2, y + 8)
       now = applySteps(now, kind.steps(now, move, 1)!)

@@ -30,6 +30,7 @@ export const tripeaksKind: Kind = {
     pads: PEAKS.slice(0, TIPS),
   },
   modes: [1],
+  codes: { 1: 'T' },
   risky: false,
   clears: true,
 

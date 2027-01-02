@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { codeOf, isSame, LAST_DEAL, linkOf, readCode } from '../src/app/codes'
 import { Game, gainOf, type Storage } from '../src/app/game'
-import type { Kind } from '../src/app/games/kind'
 import { KINDS } from '../src/app/games'
 import { texts } from '../src/app/languages'
 import { shareText } from '../src/app/names'
@@ -64,16 +63,16 @@ describe('codes', () => {
 
 // Codes are passed on. If one of these ever fails, links that people have kept mean other deals.
 describe('a deal number means the same cards forever', () => {
-  // Where cards are cleared away, an id says where a card lay at first, not which one it is.
-  const nameOf = (kind: Kind, { id, house, value }: Card) => (kind.clears ? `${house} ${value}` : id)
-  const FIRST = (kind: Kind, table: Table) => table[kind.board.columns[0]!]!.map((card) => nameOf(kind, card)).join(' ')
-  const ALL = (kind: Kind, table: Table) => {
+  // Where cards are cleared away, the number of a card is only its place, so house and value count.
+  const nameOf = (table: Table) => ({ id, house, value }: Card) => (table.column1 ? id : `${house} ${value}`)
+  const FIRST = (table: Table) => (table.column1 ?? table.stock!.slice(-3)).map(nameOf(table)).join(' ')
+  const ALL = (table: Table) => {
     let sum = 0
-    for (const char of JSON.stringify(Object.keys(table).toSorted().map((pile) => [pile, table[pile]!.map((card) => nameOf(kind, card))]))) sum = (Math.imul(sum, 31) + char.charCodeAt(0)) >>> 0
+    for (const char of JSON.stringify(Object.keys(table).toSorted().map((pile) => [pile, table[pile]!.map(nameOf(table))]))) sum = (Math.imul(sum, 31) + char.charCodeAt(0)) >>> 0
     return sum
   }
   it('in every game', () => {
-    const now = KINDS.flatMap((kind) => kind.modes.flatMap((mode) => [20417, LAST_DEAL].map((deal) => [codeOf({ game: kind.id, mode, deal }), FIRST(kind, kind.deal(deal, mode)), ALL(kind, kind.deal(deal, mode))])))
+    const now = KINDS.flatMap((kind) => kind.modes.flatMap((mode) => [20417, LAST_DEAL].map((deal) => [codeOf({ game: kind.id, mode, deal }), FIRST(kind.deal(deal, mode)), ALL(kind.deal(deal, mode))])))
     expect(now).toMatchInlineSnapshot(`
       [
         [
@@ -128,22 +127,22 @@ describe('a deal number means the same cards forever', () => {
         ],
         [
           "P-20417",
-          "comet 8",
+          "sun 9 sun 13 moon 3",
           861257845,
         ],
         [
           "P-4294967295",
-          "comet 5",
+          "moon 1 sun 7 comet 8",
           1988702159,
         ],
         [
           "T-20417",
-          "comet 8",
+          "star 9 sun 9 sun 13",
           1685457033,
         ],
         [
           "T-4294967295",
-          "comet 5",
+          "moon 13 moon 1 sun 7",
           2968960577,
         ],
       ]

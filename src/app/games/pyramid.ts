@@ -31,6 +31,7 @@ export const pyramidKind: Kind = {
     numbers: true,
   },
   modes: [1],
+  codes: { 1: 'P' },
   risky: true,
   clears: true,
 
