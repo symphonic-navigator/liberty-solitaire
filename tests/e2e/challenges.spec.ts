@@ -1,9 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { challengeOf, LISTS } from '../../src/app/challenges'
 import { progressOf } from '../../src/app/challenges/goals'
 import { GOAL_KINDS } from '../../src/app/challenges/list'
 import { kindOf } from '../../src/app/games'
 import { applySteps, type Move } from '../../src/engine/table'
+import { plugIn, tap } from './pad'
 
 const klondike = kindOf('klondike')
 const dayAt = (index: number) => new Date(Date.UTC(2027, 0, 1 + index, 12)).toISOString().slice(0, 10)
@@ -99,7 +100,12 @@ test('a part of the way: the sign, the mark, and playing on', async ({ page }) =
   await page.locator(`[data-slot="${last.from}"]`).waitFor({ state: 'attached' })
   // The last card of the part goes home by a double click.
   const table = moves.reduce((at, move) => applySteps(at, klondike.steps(at, move, challengeOf(today, 'klondike')!.mode)!), klondike.deal(challengeOf(today, 'klondike')!.deal, challengeOf(today, 'klondike')!.mode))
-  await page.locator(`[data-card="${table[last.from]!.at(-1)!.id}"]`).dblclick()
+  const card = page.locator(`[data-card="${table[last.from]!.at(-1)!.id}"]`)
+  // At first all cards lie on the stock, and then they are dealt.
+  const left = async (of: Locator) => Math.round((await of.boundingBox())!.x)
+  const column = await left(page.locator(`[data-slot="${last.from}"]`))
+  await expect.poll(() => left(card)).toBe(column)
+  await card.dblclick()
   const sign = page.getByRole('dialog', { name: 'Challenge done!' })
   await expect(sign).toBeVisible()
   await sign.getByRole('button', { name: 'Play on' }).click()
@@ -150,6 +156,28 @@ test('by keyboard alone, from the menu to the table', async ({ page }) => {
   await expect(about(page)).toContainText('FreeCell · 5 January')
   await page.keyboard.press('n')
   await page.keyboard.press('Escape')
+  await expect(calendar(page)).toHaveCount(0)
+})
+
+test('by controller alone, from the menu to the table and back', async ({ page }) => {
+  await plugIn(page)
+  await open(page, '2027-01-05')
+  const [a, b, down, menu] = [0, 1, 13, 9]
+  await tap(page, menu)
+  const go = async (wanted: Locator) => {
+    for (let i = 0; i < 20 && !(await wanted.evaluate((e) => e === document.activeElement)); i++) await tap(page, down)
+    await expect(wanted).toBeFocused()
+    await tap(page, a)
+  }
+  await go(page.getByRole('button', { name: 'Challenges' }))
+  await go(page.getByTestId('challenge-freecell').getByRole('button'))
+  await expect(about(page)).toContainText('FreeCell · 5 January')
+  await tap(page, menu)
+  await go(page.getByRole('button', { name: 'Back to my game' }))
+  await expect(about(page)).not.toContainText('5 January')
+  await tap(page, menu)
+  await go(page.getByRole('button', { name: 'Challenges' }))
+  await tap(page, b)
   await expect(calendar(page)).toHaveCount(0)
 })
 

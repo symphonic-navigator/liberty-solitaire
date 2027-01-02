@@ -45,7 +45,8 @@ There are 9,000 deals for FreeCell and 6,000 for Spider. Their levels come from 
 deals measured.
 
 `pnpm rate` makes Klondike's list anew, `pnpm rate:more freecell` and `pnpm rate:more spider` the others, with the same result every
-time. Klondike takes about half an hour on four cores.
+time. Klondike takes about half an hour on four cores. `pnpm challenges klondike` makes the list of its daily challenges. A list that has been
+published is only ever added to at its end, or a day would no longer be the same for everybody.
 
 ## Your way to play
 
@@ -54,6 +55,15 @@ hand, switch on high contrast, and show time and moves. High contrast and reduce
 
 After each move the game puts into words what happened, and T reads the whole table. That is meant for screen readers, but nobody has
 tried it with a real one yet. If you do, please tell us how it went.
+
+## Challenges
+
+Every day has one challenge per game, and the calendar in the menu holds them all, from 1 January 2027 on. Some ask for a win, some for a win
+in few moves, some only for part of the way, such as all four fives at home. A solver has met each of them, so each can be met.
+
+Days don't run out. Play today's, last month's, or none at all: no streak breaks, and nothing reminds you. A challenge done gets a mark in
+the calendar, no points. Everybody has the same ones, so a day can be passed on as a link, such as
+[#2027-01-02](https://symphonic-navigator.github.io/liberty-solitaire/#2027-01-02).
 
 ## Statistics
 
@@ -127,6 +137,7 @@ pnpm e2e          # plays the built game in a browser
 | `src/app/games` | one description per game: where its piles lie, its rules, solver, levels and tutorial |
 | `src/app/menu` | the pages of the menu |
 | `src/app/deals` | the lists of deals |
+| `src/app/challenges` | the daily challenges: goals, calendar days and lists |
 | `tools` | makes the lists of deals |
 
 Another language is one more file in `src/app/languages`. Another game is a set of rules, a solver, a list of deals and a description in
