@@ -87,7 +87,7 @@
     outline-offset: -9px;
     background: var(--color-night);
   }
-  dialog { color: inherit; }
+  dialog { color: inherit; inset-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
   dialog::backdrop { background: rgb(19 6 12 / 0.7); }
 
   .card {
