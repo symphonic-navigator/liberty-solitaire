@@ -11,8 +11,8 @@ king. Win, and the four towers lift off.
 
 ## State
 
-Five games: **Klondike** with draw 1 or draw 3, **FreeCell**, **Spider** with one or two houses, **Pyramid** and **TriPeaks**. All but Klondike
-offer a short tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
+Five games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, **Spider** with one or two houses, **Pyramid**
+and **TriPeaks**. Each offers a short tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
 Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
 
@@ -50,6 +50,16 @@ deals measured.
 `pnpm rate` makes Klondike's list anew, `pnpm rate:more` with `freecell`, `spider`, `pyramid` or `tripeaks` the others, with the same
 result every time. Klondike takes about half an hour on four cores.
 
+## Vegas
+
+Klondike can also be played for money that doesn't exist. A game costs $52, every card you bring home pays $5, and the stock can be gone through
+once with draw 1, three times with draw 3. So a game you can't win can still be a good one. A simple simulated player loses about $3 to $5 a game
+on average; you should do better.
+
+The balance runs on from game to game and may go below zero. It buys nothing, and it has nothing to do with your score. The cards come from a
+really shuffled deck, without levels. Undo is free here too, and gives back money and passes. Hints, "Finish" and the message that there is
+nothing more to earn all keep to the passes you have left.
+
 ## Sound
 
 Every sound is computed by the [synthesizer in the game](src/app/sound/synth.ts), no recordings. A card that goes to its foundation plays
@@ -77,6 +87,14 @@ others. The game shows the symbols of the controller you hold: Xbox, PlayStation
 only after its first press, so press any button once.
 
 Opened in two windows, the game plays in one of them: stepping in closes the lift doors of the other.
+
+## On a phone
+
+Upright and on its side the game has a table of its own: value and house on the cards are about twice as large, the cards use the
+whole width, and on its side the buttons move to the edges. One tap sends a card to its most likely place, dragging works too, and
+*Comfort* in the menu changes that. It applies by itself when the shorter side of the window is under 500 pixels.
+
+Tested so far in Chromium at phone sizes only. Safari, Firefox and real phones are still to be checked.
 
 ## Development
 

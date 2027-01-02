@@ -6,6 +6,12 @@ import type { Kind } from './kind'
 import { lesson } from './lessons'
 
 const ROWS = 4
+/** Stock and waste lie below the peaks. */
+const seats = (stock: number, waste: number) => ({
+  ...Object.fromEntries(SEATS.map(({ row, x }, i) => [PEAKS[i], { x, steps: row }])),
+  stock: { x: stock, steps: ROWS - 1, below: 1 },
+  waste: { x: waste, steps: ROWS - 1, below: 1 },
+})
 const teach = (others: Readonly<Record<string, string>>, ...moves: string[]) => lesson(tripeaks.piles, [], others, ...moves)
 
 export const tripeaksKind: Kind = {
@@ -17,11 +23,9 @@ export const tripeaksKind: Kind = {
     columns: PEAKS,
     homes: ['waste'],
     upper: {},
-    seats: {
-      ...Object.fromEntries(SEATS.map(({ row, x }, i) => [PEAKS[i], { x, steps: row }])),
-      stock: { x: 3.5, steps: ROWS - 1, below: 1 },
-      waste: { x: 5, steps: ROWS - 1, below: 1 },
-    },
+    upperLeftHanded: {},
+    seats: seats(3.5, 5),
+    seatsLeftHanded: seats(5.5, 4),
     pads: PEAKS.slice(0, TIPS),
   },
   modes: [1],

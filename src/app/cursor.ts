@@ -24,10 +24,12 @@ const inUpperRow = (board: Board, pile: string) => !board.columns.includes(pile)
 const same = (a: Place, b: Place) => a.pile === b.pile && a.count === b.count
 
 /** The proportions of the table, whatever the window: the same press leads to the same place on every screen. */
-const layouts = new WeakMap<Table, ReturnType<typeof layOut>>()
+const layouts = new WeakMap<Board, WeakMap<Table, ReturnType<typeof layOut>>>()
 function pointOf(board: Board, table: Table, { pile, count }: Place): Point {
-  let layout = layouts.get(table)
-  if (!layout) layouts.set(table, (layout = layOut(board, table, 1280, 720)))
+  let known = layouts.get(board)
+  if (!known) layouts.set(board, (known = new WeakMap()))
+  let layout = known.get(table)
+  if (!layout) known.set(table, (layout = layOut(board, table, 1280, 720)))
   const card = count ? table[pile]!.at(-count) : undefined
   return (card && layout.cards.get(card.id)) ?? layout.piles[pile]!
 }
@@ -49,7 +51,7 @@ export function placesOf(moves: readonly Move[]): Place[] {
 }
 
 /** Where the cards from this place may go, the most likely first. Among equals the nearest. */
-export function targetsOf({ board, rank }: Kind, table: Table, moves: readonly Move[], { pile, count }: Place): string[] {
+export function targetsOf({ rank }: Kind, board: Board, table: Table, moves: readonly Move[], { pile, count }: Place): string[] {
   const x = (to: string) => pointOf(board, table, { pile: to, count: 0 }).x
   const far = (move: Move) => rank(table, move) * 10_000 + Math.abs(x(move.to) - x(pile))
   return moves
@@ -139,7 +141,7 @@ export class Cursor {
   }
 
   private get board() {
-    return this.game.kind.board
+    return this.game.board
   }
   /** Where the cursor waits when nothing can be done. */
   private get corner(): Place {
@@ -152,7 +154,8 @@ export class Cursor {
   /** Something changed on the table, by whomever. */
   private follow() {
     const { table } = this.game.state.session
-    if (this.kind !== this.game.kind) {
+    // In Vegas the rules change with the passes, but the table stays.
+    if (this.kind.id !== this.game.kind.id) {
       // Another game has other places and other cards. The cursor begins anew.
       this.kind = this.game.kind
       this.table = table
@@ -225,7 +228,7 @@ export class Cursor {
     const { at, held } = this.state
     if (!at!.count) return void this.game.draw()
     if (held) return void this.game.move({ from: at!.pile, to: held.to, count: at!.count })
-    const targets = targetsOf(this.game.kind, this.table, this.game.legalMoves(), at!)
+    const targets = targetsOf(this.game.kind, this.board, this.table, this.game.legalMoves(), at!)
     // Cleared alone, or onto the one pile there is: nothing to aim at.
     if (this.game.kind.clears && targets.length === 1 && this.board.homes.includes(targets[0]!)) {
       return void this.game.move({ from: at!.pile, to: targets[0]!, count: at!.count })

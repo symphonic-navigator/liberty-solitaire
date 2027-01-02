@@ -7,6 +7,7 @@ import { lesson } from './lessons'
 
 /** Somewhat wider than its lowest row, so that the waste has room beside it. */
 const ASIDE = 0.5
+const seats = (aside: number) => Object.fromEntries(SEATS.map(({ row, place }, i) => [PYRAMID[i], { x: aside + (ROWS - 1 - row) / 2 + place, steps: row }]))
 const teach = (others: Readonly<Record<string, string>>, ...moves: string[]) => lesson(pyramid.piles, [], others, ...moves)
 
 export const pyramidKind: Kind = {
@@ -18,9 +19,12 @@ export const pyramidKind: Kind = {
     columns: PYRAMID,
     homes: [GONE],
     upper: { stock: 0, waste: 1, [GONE]: ROWS - 1 + ASIDE },
+    // The second card of the waste sticks out to the right, towards the stock.
+    upperLeftHanded: { [GONE]: 0, waste: ROWS - 2, stock: ROWS - 1 + ASIDE },
     fanned: 'waste',
     fans: 2,
-    seats: Object.fromEntries(SEATS.map(({ row, place }, i) => [PYRAMID[i], { x: ASIDE + (ROWS - 1 - row) / 2 + place, steps: row }])),
+    seats: seats(ASIDE),
+    seatsLeftHanded: seats(0),
     pads: [PYRAMID[0]!],
     liftsOff: true,
     numbers: true,

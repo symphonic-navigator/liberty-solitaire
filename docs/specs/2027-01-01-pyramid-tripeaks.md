@@ -57,6 +57,8 @@ has rhythm. It would be a failure if they felt like a different program, or if t
 
 - In Pyramid all partners of the chosen card light up. Another click on it, Esc or B lets go. [C]
 - With "Move cards by: one click" from the comfort settings, a Pyramid card with only one partner goes at once. [C]
+  A touch screen doesn't do that by itself, though one tap moves cards there in the other games: whoever taps both cards of a pair would hit
+  the card beneath with the second tap.
 - Undo, redo, hint, left-handed, speed, statistics and "Start this deal over" work as in the other games. Deal codes are `P-20417` and
   `T-20417`.
 - **A run in TriPeaks can be heard:** every card in a row sounds one note higher, and a card from the stock starts again from the bottom.

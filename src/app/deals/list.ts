@@ -8,6 +8,8 @@ export interface Choice {
   readonly level: Level
   /** Only deals that can be won. */
   readonly solvable: boolean
+  /** Klondike for money: any deal at all. */
+  readonly vegas?: boolean
 }
 export interface Dealt {
   readonly deal: number

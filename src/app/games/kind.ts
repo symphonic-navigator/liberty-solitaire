@@ -13,6 +13,10 @@ export interface Board {
   readonly homes: readonly string[]
   /** The place of each pile in the upper row, counted in cards from the left. */
   readonly upper: Readonly<Record<string, number>>
+  /** The same for a left-handed player: the towers on the left, all else on the right. */
+  readonly upperLeftHanded: Readonly<Record<string, number>>
+  /** The cards of the stock stick out to the left, because it lies at the right edge. */
+  readonly stockToLeft?: boolean
   /** The pile whose last cards lie fanned out: three, if nothing else is said. */
   readonly fanned?: string
   readonly fans?: number
@@ -21,6 +25,7 @@ export interface Board {
    * covered above it. `below`: whole rows above it. Later ones lie on top.
    */
   readonly seats?: Readonly<Record<string, { readonly x: number; readonly steps: number; readonly below?: number }>>
+  readonly seatsLeftHanded?: Board['seats']
   /** Where the towers lift off after a win, if that isn't from `homes`. */
   readonly pads?: readonly string[]
   /** Cards cleared together stand up as one tower and lift off. */
@@ -29,6 +34,15 @@ export interface Board {
   readonly numbers?: boolean
   /** So many cards of the stock are dealt at once, and it shows how many times that can still be done. */
   readonly stockBy?: number
+}
+
+const mirrored = new WeakMap<Board, Board>()
+/** The board as this player wants it. */
+export function handed(board: Board, leftHanded: boolean): Board {
+  if (!leftHanded) return board
+  let other = mirrored.get(board)
+  if (!other) mirrored.set(board, (other = { ...board, upper: board.upperLeftHanded, seats: board.seatsLeftHanded ?? board.seats, stockToLeft: true }))
+  return other
 }
 
 export type Answer = 'yes' | 'no' | 'unknown'

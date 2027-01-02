@@ -59,6 +59,12 @@
       left: calc(5.5rem + env(safe-area-inset-left));
     }
   }
+  .left-handed .message {
+    @variant sideways {
+      right: calc(5.5rem + env(safe-area-inset-right));
+      left: calc(6.25rem + env(safe-area-inset-left));
+    }
+  }
   .rays {
     background: repeating-conic-gradient(from -95deg at 50% 106%, var(--color-ray) 0 10deg, var(--color-table) 10deg 20deg);
   }
@@ -81,7 +87,7 @@
     outline-offset: -9px;
     background: var(--color-night);
   }
-  dialog { color: inherit; }
+  dialog { color: inherit; inset-block: env(safe-area-inset-top) env(safe-area-inset-bottom); }
   dialog::backdrop { background: rgb(19 6 12 / 0.7); }
 
   .card {
@@ -134,6 +140,7 @@
     transition: transform 100ms cubic-bezier(0.1, 0.8, 0.2, 1), height 100ms;
   }
   @media (prefers-reduced-motion: reduce) { .cursor { transition: none; } }
+  .still *, .still *::after { transition: none !important; }
   .by-hand, .by-hand * { cursor: none !important; }
   /* A controller is no keyboard, so the browser wouldn't show where the focus is. */
   .by-hand :focus { outline: 3px solid var(--color-petrol); outline-offset: 2px; }
@@ -154,6 +161,20 @@
   /* Fills while View is held. */
   .holding { background: linear-gradient(90deg, var(--color-cream) 50%, var(--color-gold) 50%) 100% 0 / 200% 100%; animation: hold 500ms linear forwards; }
   @keyframes hold { to { background-position: 0 0; } }
+  /* The card art stays as it is. Everything around it becomes plain. */
+  .contrast {
+    --color-night: #000;
+    --color-table: #000;
+    --color-ray: #000;
+    --color-wine: #444;
+    --color-gold: #fff;
+    --color-cream: #fff;
+    --color-petrol: #5ff;
+    --color-bronze: #fff;
+  }
+  .contrast .card-side { outline: 2px solid #fff; outline-offset: -1px; }
+  .contrast .card.hinted::after { inset: -4px; border-width: 8px; z-index: 1; }
+  .contrast .cursor { outline: 5px solid #fff; box-shadow: 0 0 0 3px #000, 0 0 0 12px #000; }
   .card.can-take { cursor: grab; }
   .card.held { cursor: grabbing; }
 }

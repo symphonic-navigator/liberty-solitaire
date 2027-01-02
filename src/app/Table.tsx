@@ -2,13 +2,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { PALETTE, sign, type TowerPart } from '../art/art-deco/cards'
 import type { Card, House, Move, Table as Cards } from '../engine/table'
 import { Back, Front } from './CardView'
-import type { CursorState } from './cursor'
-import type { Game, GameState } from './game'
+import { targetsOf, type CursorState } from './cursor'
+import { passNow, type Game, type GameState } from './game'
 import { kindOf } from './games'
 import type { Board } from './games/kind'
 import { cardName, say, type Texts } from './languages'
+import { pileName } from './tell'
 import { layOut, type Layout, type Place } from './layout'
-import { at, calm, DEAL_TRAVEL, dealDelay, lightUp, settle, travel, turn } from './motion'
+import { meant } from './reach'
+import { at, calm, dealDelay, dealTravel, lightUp, settle, travel, turn } from './motion'
 import type { Cue } from './sound/cues'
 import type { Sounds } from './sound/player'
 import { Tower } from './Towers'
@@ -17,6 +19,7 @@ import type { View } from './view'
 const DOUBLE = 350 // ms between two taps
 const SLACK = 5 // px before a press becomes a drag
 const FINGER_SLACK = 9 // and for a finger, which never lies quite still
+const FINGER_AGAIN = 24 // px: as near as the second tap of a double tap lands to the first
 const LIFT = 44 // px: how far a card floats above the finger that drags it
 
 interface Held {
@@ -26,6 +29,7 @@ interface Held {
   readonly startX: number
   readonly startY: number
   readonly finger: boolean
+  readonly time: number
   moving: boolean
 }
 interface Shown extends Place {
@@ -36,13 +40,18 @@ interface Shown extends Place {
 export function Table({ game, state, cursor, sounds, t, delay, view }: { game: Game; state: GameState; cursor: CursorState; sounds: Sounds; t: Texts; delay: number; view: View }) {
   const { table } = state.session
   const kind = kindOf(state.game)
-  const { board } = kind
+  const spent = state.vegas && !state.lesson && passNow(state).n === passNow(state).all
+  const { board } = game
   const box = useRef<HTMLDivElement>(null)
   const elements = useRef(new Map<number, HTMLElement>())
   const shown = useRef(new Map<number, Shown>())
   const lastDeal = useRef({ dealt: 0, width: 0, height: 0 })
   const held = useRef<Held | null>(null)
+  /** Where one tap is enough: the one that has just begun. */
+  const tapped = useRef<{ pointer: number; pile: string; card: Card; x: number; y: number } | null>(null)
   const lastTap = useRef({ id: -1, time: 0 })
+  /** The last one that moved something, where one click is enough. */
+  const lastClick = useRef({ x: 0, y: 0, time: -DOUBLE })
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [target, setTarget] = useState<string | null>(null)
   /** Where cards are cleared away: the one chosen by a click, which waits for its partner. */
@@ -67,6 +76,15 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
     const observer = new ResizeObserver(measure)
     observer.observe(box.current!)
     return () => observer.disconnect()
+  }, [])
+
+  // The browser shall see no gesture of its own in what a finger does here: after a quick drag it would take the next tap
+  // on a button for the end of a swipe, and a long press would bring up a magnifier. React can't add such a listener.
+  useEffect(() => {
+    const table = box.current!
+    const mine = (e: TouchEvent) => { if (e.cancelable) e.preventDefault() }
+    table.addEventListener('touchstart', mine, { passive: false })
+    return () => table.removeEventListener('touchstart', mine)
   }, [])
 
   // The state is always ahead; the cards on the page follow it from where they were last seen.
@@ -99,8 +117,8 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
         if (order) {
           const i = order.indexOf(card.id)
           if (i < 0) continue
-          travel(element, { ...source(layout, size.width), z: 0 }, { ...place, z: i }, delay + dealDelay(i), DEAL_TRAVEL)
-          if (card.faceUp) turn(element, true, delay + dealDelay(i) + DEAL_TRAVEL / 2)
+          travel(element, { ...source(layout, size.width), z: 0 }, { ...place, z: i }, delay + dealDelay(i), dealTravel())
+          if (card.faceUp) turn(element, true, delay + dealDelay(i) + dealTravel() / 2)
         } else if (before && !resized) {
           travel(element, before, place)
           if (before.faceUp !== card.faceUp) turn(element, card.faceUp)
@@ -116,7 +134,7 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
     held.current = null
     setTarget(null)
     for (const card of hand.cards) elements.current.get(card.id)!.classList.remove('held')
-    if (!hand.moving) return drop ? tap(hand.from) : undefined
+    if (!hand.moving) return drop ? tap(hand) : undefined
     const to = drop ? targetOf(hand, layout, shown.current, game) : null
     if (to && game.move(to)) return
     sounds.play([{ sound: 'put', gain: 0.6 }])
@@ -131,12 +149,18 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
   }
 
   /** Does at once what leaves no choice. Otherwise the card is chosen, and the next one clicked is its partner. */
-  const tap = (pile: string) => {
+  const tap = ({ from: pile, startX: x, startY: y, time }: Held) => {
     if (!kind.clears) return
+    const go = (move: Move) => {
+      const done = game.move(move)
+      if (done) lastClick.current = { x, y, time }
+      return done
+    }
     const moves = game.legalMoves().filter((m) => m.from === pile && m.to !== 'stock')
     if (chosen === pile) return setChosen(null)
-    if (chosen && moves.some((m) => m.to === chosen) && game.move({ from: chosen, to: pile, count: 1 })) return
-    if (moves.length === 1 && board.homes.includes(moves[0]!.to)) return void game.move(moves[0]!)
+    if (chosen && moves.some((m) => m.to === chosen) && go({ from: chosen, to: pile, count: 1 })) return
+    // One partner goes at once only for those who have asked for it: whoever taps both would hit the card beneath with the second tap.
+    if (moves.length === 1 && (state.settings.oneClick || board.homes.includes(moves[0]!.to))) return void go(moves[0]!)
     if (moves.length) sounds.play([{ sound: 'pick' }])
     setChosen(moves.length ? pile : null)
   }
@@ -161,25 +185,38 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
 
   /** What lies under the pointer once everything has landed: a card in flight never blocks what is below it. */
   const press = (e: PointerEvent) => {
+    if (e.button === 2 && e.pointerType === 'mouse' && !held.current) return game.undo()
     if (e.button !== 0 || held.current) return
     const { left, top } = box.current!.getBoundingClientRect()
     const hit = pileAt(table, layout, view, e.clientX - left, e.clientY - top)
     if (!hit) return setChosen(null)
     const { pile, card } = hit
-    if (pile === 'stock') return void game.draw()
+    if (pile === 'stock') {
+      lastClick.current.time = -DOUBLE
+      return void game.draw()
+    }
     if (!card) return setChosen(null)
     const cards = table[pile]!.slice(table[pile]!.indexOf(card))
     // The card right beneath the top of the waste has no partner but that one.
-    if (kind.clears && cards.length === 2 && game.move({ from: pile, to: pile, count: 1 })) return
+    if (kind.clears && cards.length === 2 && game.move({ from: pile, to: pile, count: 1 })) return setChosen(null)
     const time = e.timeStamp
+    const finger = e.pointerType === 'touch'
+    // A finger covers a small card while it drags, so on a touch screen one tap is where everybody starts.
+    const oneClick = !kind.clears && (state.settings.oneClick ?? finger)
+    if (oneClick || kind.clears) {
+      // The second half of a double click would move what the first one has set free.
+      const { x, y, time: before } = lastClick.current
+      if (time - before < DOUBLE && Math.hypot(e.clientX - x, e.clientY - y) < (finger ? FINGER_AGAIN : SLACK)) return
+      if (oneClick) tapped.current = { pointer: e.pointerId, pile, card, x: e.clientX, y: e.clientY }
+    }
     const twice = lastTap.current.id === card.id && time - lastTap.current.time < DOUBLE
     lastTap.current = twice ? { id: -1, time: 0 } : { id: card.id, time }
-    if (twice && game.quickMove(pile, cards.length)) return
+    if (twice && !oneClick && game.quickMove(pile, cards.length)) return
     if (!kind.canTake(table, pile, cards.length) || state.phase !== 'playing') return setChosen(null)
     settle(box.current!)
     sounds.stopDealing()
     box.current!.setPointerCapture(e.pointerId)
-    held.current = { pointer: e.pointerId, from: pile, cards, startX: e.clientX, startY: e.clientY, finger: e.pointerType === 'touch', moving: false }
+    held.current = { pointer: e.pointerId, from: pile, cards, startX: e.clientX, startY: e.clientY, finger, time, moving: false }
   }
 
   const drag = (e: PointerEvent) => {
@@ -206,7 +243,25 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
   }
 
   const release = (drop: boolean) => (e: PointerEvent) => {
-    if (held.current?.pointer === e.pointerId) letGo(drop)
+    const hand = held.current
+    const tap = tapped.current
+    if (hand?.pointer === e.pointerId) letGo(drop)
+    if (tap?.pointer !== e.pointerId) return
+    tapped.current = null
+    const finger = e.pointerType === 'touch'
+    const moved = hand ? hand.moving : Math.hypot(e.clientX - tap.x, e.clientY - tap.y) >= (finger ? FINGER_SLACK : SLACK)
+    // From a foundation a card comes back only by dragging: a stray click should not tear down a tower.
+    if (!drop || moved || state.phase !== 'playing' || board.homes.includes(tap.pile)) return
+    const pile = table[tap.pile]!
+    const cards = !finger ? [tap.card] : board.columns.includes(tap.pile) ? meant(pile, layout, tap.y - box.current!.getBoundingClientRect().top) : pile.slice(-1)
+    for (const card of cards) {
+      const count = pile.length - pile.indexOf(card)
+      if (!kind.canTake(table, tap.pile, count)) continue
+      const [to] = targetsOf(kind, board, table, game.legalMoves(), { pile: tap.pile, count })
+      if (!to || !game.move({ from: tap.pile, to, count })) continue
+      lastClick.current = { x: e.clientX, y: e.clientY, time: e.timeStamp }
+      return
+    }
   }
 
   const first = under[0] && places.get(under[0].id)
@@ -225,15 +280,20 @@ export function Table({ game, state, cursor, sounds, t, delay, view }: { game: G
   return (
     <div
       ref={box}
-      className={`relative min-h-0 flex-1 touch-none ${state.lost || state.phase === 'over' ? 'lost' : ''}`}
+      className={`relative min-h-0 flex-1 touch-none outline-none! ${state.lost || state.phase === 'over' ? 'lost' : ''}`}
       onPointerDown={press}
       onPointerMove={drag}
       onPointerUp={release(true)}
       onPointerCancel={release(false)}
+      onContextMenu={(e) => e.preventDefault()}
+      // So that a screen reader leaves the keys to the game while the table has the focus.
+      role="application"
+      aria-label={kind.name}
+      tabIndex={-1}
       data-testid="table"
     >
       {piles.map(([pile, place]) => (
-        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} turns={pile === 'stock' && !board.stockBy && turnsLeft !== 0} lit={aim === pile} open={open.includes(pile)} empty={!table[pile]!.length} seat={!!board.seats && board.columns.includes(pile)} size={side} place={aim === pile || open.includes(pile) ? litPlace(pile, targetCards(table, pile, grasped), layout) : place} />
+        <Slot key={pile} pile={pile} name={pileName(t, board, pile)} stock={pile !== 'stock' || board.stockBy || turnsLeft === 0 ? null : spent ? 'spent' : 'turns'} lit={aim === pile} open={open.includes(pile)} empty={!table[pile]!.length} seat={!!board.seats && board.columns.includes(pile)} size={side} place={aim === pile || open.includes(pile) ? litPlace(pile, targetCards(table, pile, grasped), layout) : place} />
       ))}
       {byId.map(({ pile, card, count }) => (
         <div
@@ -307,19 +367,6 @@ function clearedBy({ table, played, at }: GameState['session'], before: Cards): 
   return { parts: cards.map(({ house, value }) => ({ house, floors: value })), ground: goal.id }
 }
 
-function pileName(t: Texts, { columns, homes, seats }: Board, pile: string): string {
-  if (pile === 'gone') return t.gone
-  if (pile === 'waste') return t.waste
-  if (seats?.[pile] && columns.includes(pile)) {
-    const row = columns.filter((other) => seats[other]!.steps === seats[pile]!.steps)
-    return say(t.seat, { row: seats[pile]!.steps + 1, n: row.indexOf(pile) + 1 })
-  }
-  if (isHouse(pile)) return say(t.foundation, { house: t.houses[pile] })
-  if (columns.includes(pile)) return say(t.column, { n: columns.indexOf(pile) + 1 })
-  if (homes.includes(pile)) return say(t.tower, { n: homes.indexOf(pile) + 1 })
-  return pile === 'stock' ? t.stock : pile === 'waste' ? t.waste : say(t.cell, { n: pile.slice(4) })
-}
-
 /** Where the cards come from when they are dealt: the stock, or from above the table where there is none. */
 const source = ({ piles, cardWidth, cardHeight }: Layout, width: number) => piles.stock ?? { x: (width - cardWidth) / 2, y: -cardHeight }
 
@@ -344,7 +391,7 @@ function pileAt(table: Cards, layout: Layout, view: View, x: number, y: number):
 /** One tick for each card that comes down. Without motion they are all there at once. */
 const dealSounds = (cards: number, delay: number): Cue[] =>
   calm() ? [{ sound: 'riffle' }] : Array.from({ length: cards }, (_, i) => ({
-    sound: 'deal', at: (delay + dealDelay(i) + DEAL_TRAVEL / 3) / 1000, gain: 0.7 + 0.06 * ((i * 7) % 5),
+    sound: 'deal', at: (delay + dealDelay(i) + dealTravel() / 3) / 1000, gain: 0.7 + 0.06 * ((i * 7) % 5),
   }))
 
 /** Row by row, as cards are dealt by hand. */
@@ -358,7 +405,7 @@ function targetOf(hand: Held, layout: Layout, shown: Map<number, Shown>, game: G
   const { cardWidth: w, cardHeight: h } = layout
   const { x, y } = shown.get(hand.cards[0]!.id)!
   const { table } = game.state.session
-  const { homes } = game.kind.board
+  const { homes } = game.board
   const cover = (pile: string) => {
     const place = litPlace(pile, table[pile]!.filter((c) => !hand.cards.includes(c)), layout)
     return Math.max(0, w - Math.abs(x - place.x)) * Math.max(0, h - Math.abs(y - place.y))
@@ -384,8 +431,8 @@ function litPlace(pile: string, cards: readonly Card[], layout: Layout) {
 interface SlotProps {
   pile: string
   name: string
-  /** A stock that can be turned over and used again. */
-  turns: boolean
+  /** A stock that can be turned over and used again, or, in Vegas, one that can't any more. */
+  stock: 'turns' | 'spent' | null
   lit: boolean
   /** The held card may go here as well. */
   open: boolean
@@ -396,7 +443,7 @@ interface SlotProps {
   place: { x: number; y: number }
 }
 
-function Slot({ pile, name, turns, lit, open, empty, seat, size, place }: SlotProps) {
+function Slot({ pile, name, stock, lit, open, empty, seat, size, place }: SlotProps) {
   const house = isHouse(pile) ? pile : undefined
   const marked = lit || open
   return (
@@ -410,7 +457,8 @@ function Slot({ pile, name, turns, lit, open, empty, seat, size, place }: SlotPr
       {(!marked || empty) && (
         <svg viewBox="0 0 200 300" className="size-full" aria-hidden="true">
           {house && <path d={sign(house, 100, 150, 46)} fill="none" stroke={PALETTE[house].tone} strokeWidth="2.5" />}
-          {turns && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}
+          {stock === 'spent' && <path d="M62 150a38 38 0 1 0 76 0a38 38 0 1 0-76 0M73 177l54-54" fill="none" stroke="#7a4a35" strokeWidth="5" data-testid="spent" />}
+          {stock === 'turns' && <path d="M62 150a38 38 0 1 1 12 27M74 177l-14-2m14 2l2-15" fill="none" stroke="#7a4a35" strokeWidth="5" />}
         </svg>
       )}
     </div>

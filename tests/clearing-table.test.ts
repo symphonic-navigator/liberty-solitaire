@@ -8,6 +8,8 @@ import { tripeaksDeals } from '../src/app/deals/tripeaks'
 import tripeaksList from '../src/app/deals/tripeaks.json'
 import { Game, gainOf } from '../src/app/game'
 import { kindOf } from '../src/app/games'
+import { texts } from '../src/app/languages'
+import { readTable, tellOf } from '../src/app/tell'
 import type { GameId } from '../src/app/games/kind'
 import { cuesOf } from '../src/app/sound/cues'
 import type { Move } from '../src/engine/table'
@@ -129,5 +131,28 @@ describe('the cursor', () => {
         expect(isSent, `${id} ${deal}`).toBe(place.pile === 'stock' || targets.has('waste') || targets.has('gone'))
         if (!isSent) expect(targets).toContain(cursor.state.held!.to)
       }
+  })
+})
+
+describe('words for a screen reader', () => {
+  const t = texts.en
+  it('name both cards of a pair, and say nothing of finished towers', () => {
+    const game = start('pyramid', 2)
+    const win = solvePyramid(pyramid.deal(2), 1_000_000)
+    if (win.answer !== 'yes') throw new Error('no win')
+    for (const move of win.moves.slice(0, -1)) {
+      const before = game.state
+      game.move(move)
+      const told = tellOf(t, game.board, before, game.state)
+      if (before.session.table.gone!.length === game.state.session.table.gone!.length) expect(told).toMatch(/^(Drawn: |The waste is the stock again)/)
+      else expect(told).toMatch(/^[^,]+(, [^,]+)? to Cleared cards\.$/)
+    }
+  })
+  it('read stock and waste of TriPeaks, and how many cards are hidden, but not where', () => {
+    const game = start('tripeaks', 1)
+    const all = readTable(t, game.board, game.state.session.table)
+    expect(all).toContain('Waste: ')
+    expect(all).toMatch(/18 face down\.$/)
+    expect(all).not.toContain('Row 1')
   })
 })
