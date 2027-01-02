@@ -83,6 +83,14 @@ only after its first press, so press any button once.
 
 Opened in two windows, the game plays in one of them: stepping in closes the lift doors of the other.
 
+## On a phone
+
+Upright and on its side the game has a table of its own: value and house on the cards are about twice as large, the cards use the
+whole width, and on its side the buttons move to the edges. One tap sends a card to its most likely place, dragging works too, and
+*Comfort* in the menu changes that. It applies by itself when the shorter side of the window is under 500 pixels.
+
+Tested so far in Chromium at phone sizes only. Safari, Firefox and real phones are still to be checked.
+
 ## Development
 
 Needs Node 22 and pnpm.
