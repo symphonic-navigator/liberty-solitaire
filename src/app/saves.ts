@@ -8,6 +8,7 @@ import { GAME_IDS, type GameId, type Kind } from './games/kind'
 import { isLanguage, type Language } from './languages'
 import { isSpeed, type Speed } from './motion'
 import type { GameRecord, Line, Win } from './record'
+import { NO_VEGAS, type VegasGame, type VegasRecord } from './vegas'
 
 /** Both may throw: a browser can refuse to keep anything. */
 export interface Storage {
@@ -25,6 +26,7 @@ export interface SavedGame {
   readonly level?: Level
   readonly solvable: boolean
   readonly again: boolean
+  readonly vegas: boolean
   /** The player asked for this very deal. */
   readonly chosen: boolean
   /** Milliseconds played. Null in a game that began before there was a clock. */
@@ -52,6 +54,8 @@ interface OwnSettings {
   readonly level: Level
   /** Only deals that can be won, without points. */
   readonly solvable: boolean
+  /** Klondike for money. */
+  readonly vegas: boolean
   /** The tutorial was offered already. */
   readonly taught: boolean
 }
@@ -79,6 +83,7 @@ const keyOf = (id: GameId, what: 'game' | 'record') => `liberty-solitaire/${id =
 const SETTINGS = 'liberty-solitaire/settings'
 const CHALLENGE = 'liberty-solitaire/challenge'
 const MARKS = 'liberty-solitaire/challenges'
+const VEGAS = 'liberty-solitaire/vegas'
 /** What the mode is called in what is saved. */
 const modeName = (id: GameId) => (id === 'klondike' ? 'draw' : 'mode')
 
@@ -94,6 +99,12 @@ function readWin(kind: Kind, x: unknown): Win[] {
   const { [modeName(kind.id)]: mode, deal, at, level, solvable } = x
   if (!isCount(deal) || !isMode(kind, mode) || typeof at !== 'number') return []
   return [{ deal, mode, at, ...(isLevel(level) && { level }), ...(solvable === true && { solvable }) }]
+}
+function readVegasGame(x: unknown): VegasGame[] {
+  if (!isObject(x)) return []
+  const { deal, draw, home, at } = x
+  if (!isCount(deal) || !isMode(kindOf('klondike'), draw) || !isCount(home) || home > 52 || typeof at !== 'number') return []
+  return [{ deal, mode: draw, home, at }]
 }
 const writeWin = ({ id }: Kind, { mode, ...rest }: Win) => ({ ...rest, [modeName(id)]: mode })
 
@@ -116,7 +127,7 @@ function parse(text: string | null): unknown {
 /** Plays a saved game again from its moves. Null if anything about it is odd. */
 export function unpackGame(kind: Kind, data: unknown): SavedGame | null {
   if (!isObject(data) || data.rules !== kind.id || data.version !== kind.version) return null
-  const { [modeName(kind.id)]: mode, deal, moves, at, counted, level, solvable, again, chosen, time } = data
+  const { [modeName(kind.id)]: mode, deal, moves, at, counted, level, solvable, again, vegas, chosen, time } = data
   if (!isCount(deal) || !isMode(kind, mode) || !Array.isArray(moves) || !isCount(at) || at > moves.length) return null
   let all = begin(kind.deal(deal, mode))
   let now = all
@@ -129,6 +140,7 @@ export function unpackGame(kind: Kind, data: unknown): SavedGame | null {
   return {
     deal, mode, session: { ...now, played: all.played }, counted: counted === true,
     ...(isLevel(level) && { level }), solvable: solvable === true, again: again === true, chosen: chosen === true,
+    vegas: kind.id === 'klondike' && vegas === true,
     time: typeof time === 'number' && time >= 0 ? time : counted === true ? null : 0,
   }
 }
@@ -154,6 +166,13 @@ export function unpackRecord(kind: Kind, data: unknown): GameRecord | null {
   }
 }
 export const packRecord = (kind: Kind, record: GameRecord) => ({ ...record, wins: record.wins.map((win) => writeWin(kind, win)) })
+
+/** Null if it is no record at all. Broken games are left out. */
+export function unpackVegas(data: unknown): VegasRecord | null {
+  if (!isObject(data) || !Array.isArray(data.games)) return null
+  return { since: isCount(data.since) ? data.since : 0, games: data.games.flatMap(readVegasGame) }
+}
+export const packVegas = ({ since, games }: VegasRecord) => ({ since, games: games.map(({ mode, ...rest }) => ({ ...rest, draw: mode })) })
 
 export class Saves {
   /** True once the browser refused to keep something. */
@@ -240,6 +259,20 @@ export class Saves {
     return marks
   }
 
+  /** All games of Vegas that have ended. */
+  vegas(): VegasRecord {
+    const data = parse(this.read(VEGAS))
+    // The first preview kept the bare list.
+    return unpackVegas(Array.isArray(data) ? { games: data } : data) ?? NO_VEGAS
+  }
+
+  /** As it is now: another window may have added a game. */
+  changeVegas(change: (now: VegasRecord) => VegasRecord): VegasRecord {
+    const next = change(this.vegas())
+    this.write(VEGAS, JSON.stringify(packVegas(next)))
+    return next
+  }
+
   private savedSettings(): Record<string, unknown> {
     const data = parse(this.read(SETTINGS))
     return isObject(data) ? data : {}
@@ -261,6 +294,7 @@ export class Saves {
       mode: isMode(kind, mode) ? mode : kind.modes[0]!,
       level: isLevel(own.level) ? own.level : 'easy',
       solvable: kind.risky && own.solvable === true,
+      vegas: id === 'klondike' && own.vegas === true,
       taught: own.taught === true,
       language: isLanguage(language) ? language : null,
       music: music !== false,
@@ -276,8 +310,8 @@ export class Saves {
   }
 
   /** Also remembers which game was the last one. What is set for the others stays. */
-  keepSettings(id: GameId, { mode, level, solvable, taught, ...shared }: Settings, last = id) {
-    const own = { [modeName(id)]: mode, level, solvable, taught }
+  keepSettings(id: GameId, { mode, level, solvable, vegas, taught, ...shared }: Settings, last = id) {
+    const own = { [modeName(id)]: mode, level, solvable, taught, ...(id === 'klondike' && { vegas }) }
     this.write(SETTINGS, JSON.stringify({ ...this.savedSettings(), ...shared, game: last, ...(id === 'klondike' ? own : { [id]: own }) }))
   }
 }

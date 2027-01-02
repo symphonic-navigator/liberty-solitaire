@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { codeOf, LAST_DEAL, linkOf, readCode } from '../src/app/codes'
+import { codeOf, isSame, LAST_DEAL, linkOf, readCode } from '../src/app/codes'
 import { Game, gainOf, type Storage } from '../src/app/game'
 import { KINDS } from '../src/app/games'
 import { texts } from '../src/app/languages'
@@ -43,6 +43,17 @@ describe('codes', () => {
     const k3 = { game: 'klondike', mode: 3, deal: 20417 }
     for (const text of ['k3-20417', ' K3 - 20 417 ', 'K3–20417', '#K3-20417', 'Liberty Solitaire, deal K3-20417:\nhttps://symphonic-navigator.github.io/liberty-solitaire/#K3-20417 ']) expect(readCode(text)).toEqual(k3)
     expect(readCode('20417', { game: 'spider', mode: 2 })).toEqual({ game: 'spider', mode: 2, deal: 20417 })
+  })
+  it('tell Vegas from Klondike for points, with the same cards', () => {
+    for (const [mode, text] of [[1, 'V1-20417'], [3, 'V3-20417']] as const) {
+      const code = { game: 'klondike', mode, deal: 20417, vegas: true } as const
+      expect(codeOf(code)).toBe(text)
+      expect(readCode(linkOf(code))).toEqual(code)
+      expect(readCode('20417', code)).toEqual(code)
+      expect(isSame(code, { ...code, vegas: false })).toBe(false)
+    }
+    expect(readCode('V2-5')).toBeNull()
+    expect(readCode('5', { game: 'klondike', mode: 1, vegas: false })).toEqual({ game: 'klondike', mode: 1, deal: 5 })
   })
   it('are refused if they mean nothing', () => {
     for (const text of ['', '#', 'hello', 'K2-5', 'K1', 'K1-', 'K1-0', '0', '-5', '1.5', 'X-5', 'K1-4294967296', '99999999999999999999', 'K1-5; drop', '1e5']) expect(readCode(text, { game: 'klondike', mode: 1 })).toBeNull()

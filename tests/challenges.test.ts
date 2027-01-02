@@ -5,7 +5,7 @@ import { progressOf } from '../src/app/challenges/goals'
 import { DEALS_PER_ENTRY, GOAL_KINDS } from '../src/app/challenges/list'
 import { readAddress } from '../src/app/address'
 import { readProgress, writeProgress, type Progress } from '../src/app/progress'
-import { Game, totalOf, type Storage } from '../src/app/game'
+import { balanceOf, Game, totalOf, type Storage } from '../src/app/game'
 import { kindOf } from '../src/app/games'
 import type { GameId } from '../src/app/games/kind'
 import type { Move } from '../src/engine/table'
@@ -130,6 +130,24 @@ describe('playing a challenge', () => {
     expect(game.state.record).toEqual(record)
     expect(totalOf(game.state)).toBe(score)
   })
+  it('is no game of Vegas, and a game of Vegas behind it keeps its money', () => {
+    const game = start()
+    game.change({ vegas: true })
+    game.newDeal()
+    game.draw()
+    expect(game.state.vegas).toBe(true)
+    const balance = balanceOf(game.state)
+    game.startChallenge(dayWith('klondike', 'win'), 'klondike')
+    expect(game.state.vegas).toBe(false)
+    for (const move of winOf(game)) game.move(move)
+    expect(game.state.phase).toBe('won')
+    expect(game.state.vegasGames).toEqual([])
+    game.newDeal()
+    expect(game.state.vegas).toBe(true)
+    expect(game.state.session.at).toBe(1)
+    expect(balanceOf(game.state)).toBe(balance)
+  })
+
   it('is there after a reload, and waits once it was left', () => {
     const storage = memory()
     const game = start(storage)

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CopyButton } from './CopyButton'
-import { gainOf, totalOf, type GameState } from './game'
+import { balanceOf, cashNow, gainOf, totalOf, type GameState } from './game'
 import { kindOf } from './games'
 import type { Jukebox } from './jukebox'
 import { goalText } from './Challenges'
@@ -9,7 +9,7 @@ import { drawLaunch, FIRST_IGNITION, igniteAt, launchLength } from './launch'
 import { calm } from './motion'
 import { shareText } from './names'
 import { pointsFor } from './record'
-import { Score } from './Score'
+import { Cash, dollars, Score } from './Score'
 import { Key, type Shown } from './Key'
 import type { Sounds } from './sound/player'
 
@@ -29,6 +29,7 @@ export function Win({ state, t, language, jukebox, sounds, symbols, played, onNe
   const { wins } = state.record
   const { challenge } = state
   const gain = gainOf(state)
+  const cash = cashNow(state)
   const kind = kindOf(state.game)
   const points = (n: number) => say(t.points, { points: n.toLocaleString(language) })
 
@@ -115,11 +116,15 @@ export function Win({ state, t, language, jukebox, sounds, symbols, played, onNe
             <p className="mx-auto mt-3 mb-5 max-w-md text-lg text-gold">
               {challenge.progress.reached ? <>{goalText(t, state.game, challenge.goal)}<br />✓ {t.challenges.done}</> : say(t.challenges.missed, { done: challenge.progress.done, all: challenge.progress.all })}
             </p>
-          ) : gain
+          ) : state.vegas
+            ? <p className={state.again ? 'mx-auto my-3 max-w-md text-gold' : 'my-3 font-title text-3xl text-gold'}>{state.chosen ? t.vegas.winChosen : state.again ? t.vegas.winAgain : dollars(cash, language)}</p>
+            : gain
             ? <p className="my-3 font-title text-3xl text-gold">+{points(gain)}</p>
             : <p className="mx-auto my-3 max-w-md text-gold">{state.chosen ? t.winChosen : state.again ? t.winAgain : say(t.winSolvable, { points: points(pointsFor(kind, state.mode, state.level ?? undefined)) })}</p>}
           {!challenge && <div className="mb-5 flex justify-center">
-            <Score value={totalOf(state, counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />
+            {state.vegas
+              ? <Cash game={null} balance={balanceOf(state) - (counted ? 0 : cash)} t={t} language={language} />
+              : <Score value={totalOf(state, counted || !gain ? wins : wins.slice(0, -1))} label={t.score} language={language} />}
           </div>}
           <div className="flex flex-wrap justify-center gap-3">
             {challenge && !challenge.progress.reached && <button className="button chosen" autoFocus onClick={onAgain}>{t.tryAgain}<Key shown={symbols} command="press" /></button>}

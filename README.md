@@ -11,8 +11,8 @@ king. Win, and the four towers lift off.
 
 ## State
 
-Three games: **Klondike** with draw 1 or draw 3, **FreeCell**, and **Spider** with one or two houses. Each has a short
-tutorial, which FreeCell and Spider offer at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
+Three games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, and **Spider** with one or two houses. Each
+has a short tutorial, which FreeCell and Spider offer at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
 Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
 
@@ -48,6 +48,16 @@ deals measured.
 time. Klondike takes about half an hour on four cores. `pnpm challenges klondike` makes the list of its daily challenges. A list that has been
 published is only ever added to at its end, or a day would no longer be the same for everybody.
 
+## Vegas
+
+Klondike can also be played for money that doesn't exist. A game costs $52, every card you bring home pays $5, and the stock can be gone through
+once with draw 1, three times with draw 3. So a game you can't win can still be a good one. A simple simulated player loses about $3 to $5 a game
+on average; you should do better.
+
+The balance runs on from game to game and may go below zero. It buys nothing, and it has nothing to do with your score. The cards come from a
+really shuffled deck, without levels. Undo is free here too, and gives back money and passes. Hints, "Finish" and the message that there is
+nothing more to earn all keep to the passes you have left.
+
 ## Your way to play
 
 In the menu under *Comfort*: move cards by one click instead of dragging, play faster or without motion, mirror the table for the left
@@ -77,11 +87,12 @@ Every deal has a code, which you can type in, or pass on as a link:
 | Code | Means |
 |---|---|
 | `K1-20417`, `K3-20417` | Klondike, draw 1 or draw 3 |
+| `V1-20417`, `V3-20417` | Klondike by Vegas rules, with the same cards as `K1` and `K3` |
 | `F-20417` | FreeCell |
 | `S1-20417`, `S2-20417` | Spider, one or two houses |
 
 [#K3-20417](https://symphonic-navigator.github.io/liberty-solitaire/#K3-20417) opens that deal. The number goes from 1 to 4,294,967,295 and
-always means the same cards. A deal that you choose brings no points, and nobody has checked whether it can be won.
+always means the same cards. A deal that you choose brings no points and no Vegas money, and nobody has checked whether it can be won.
 
 ## Keep your progress
 

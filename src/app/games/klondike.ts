@@ -5,6 +5,7 @@ import { easeOf, suggest } from '../../solver/player'
 import { searchWay, searchWayOn } from '../../solver/reveal'
 import { searchWin } from '../../solver/solve'
 import { klondikeDeals, rate } from '../deals/klondike'
+import type { Choice, Dealt } from '../deals/list'
 import type { Kind } from './kind'
 import { lesson } from './lessons'
 
@@ -13,6 +14,13 @@ const isDraw = (move: Move) => move.from === 'stock' || move.to === 'stock'
 const isColumn = (pile: string) => (COLUMNS as readonly string[]).includes(pile)
 const isHome = (pile: string) => (HOUSES as readonly string[]).includes(pile)
 
+/** A really shuffled deck, as in Vegas. Never a deal that brings points: nobody shall see it here first. */
+function anyDeal(choice: Choice, chance: () => number): Dealt {
+  for (;;) {
+    const deal = 1 + Math.floor(chance() * (2 ** 32 - 1))
+    if (![1, 3].some((draw) => klondikeDeals.levelOf(deal, draw))) return { deal, level: choice.level, again: false }
+  }
+}
 const teach = (columns: readonly string[], others: Readonly<Record<string, string>>, ...moves: string[]) => lesson(klondike.piles, columns, others, ...moves)
 
 export const klondikeKind: Kind = {
@@ -59,7 +67,7 @@ export const klondikeKind: Kind = {
   searchWin: (table, mode, limit) => searchWin(table, options(mode), limit),
 
   factor: (mode) => (mode === 3 ? 2 : 1),
-  pick: (choice, seen, chance) => klondikeDeals.pick(choice, seen, chance),
+  pick: (choice, seen, chance) => (choice.vegas ? anyDeal(choice, chance) : klondikeDeals.pick(choice, seen, chance)),
   oddsOf: (mode, level) => klondikeDeals.oddsOf(mode, level),
   // A deal that the simple player wins can be won, whatever the solver would find.
   verdictOf: (deal, mode) => klondikeDeals.verdictOf(deal, mode) ?? (easeOf(klondike.deal(deal, options(mode)), options(mode), deal) ? 'yes' : null),

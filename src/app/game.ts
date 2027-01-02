@@ -3,13 +3,16 @@ import type { Move, Step, Table } from '../engine/table'
 import { challengeOf } from './challenges'
 import type { Day } from './challenges/days'
 import { progressOf, type Goal, type Progress as GoalProgress } from './challenges/goals'
+import { cashOf, homeOf, passesOf, turnsLeft } from '../rules/klondike/vegas'
 import type { DealCode } from './codes'
 import type { Choice, Dealt, Level } from './deals/list'
 import { KINDS, kindOf } from './games'
 import { handed, type Board, type GameId, type Kind } from './games/kind'
+import { vegasKind } from './games/vegas'
 import { mergeRecords, type Progress } from './progress'
 import { EMPTY_RECORD, pointsFor, scoreOf, type GameRecord, type Line, type Win } from './record'
 import { Saves, type Marks, type SavedChallenge, type SavedGame, type Settings, type Storage } from './saves'
+import { isSameGame, mergeVegas, sumOf, type VegasGame } from './vegas'
 
 export type { Storage } from './saves'
 
@@ -25,6 +28,8 @@ export interface GameState {
   readonly solvable: boolean
   /** Played before, so without points. */
   readonly again: boolean
+  /** Klondike for money, with few passes through the stock. Brings no points. */
+  readonly vegas: boolean
   /** The player asked for this very deal, by its number or a link. Without points, and not in the statistics. */
   readonly chosen: boolean
   /** After giving up: whether this deal could have been won. */
@@ -55,6 +60,8 @@ export interface GameState {
   readonly begun: { readonly day: Day; readonly game: GameId } | null
   /** Of this game. */
   readonly record: GameRecord
+  /** The games of Vegas that have ended. */
+  readonly vegasGames: readonly VegasGame[]
   /** What the other games have brought. */
   readonly otherScore: number
   readonly settings: Settings
@@ -95,10 +102,26 @@ const isLike = (table: Table, a: Move, b: Move) =>
 const isSame = (a: Move, b: Move) => a.from === b.from && a.to === b.to && a.count === b.count
 
 /** What a win of this game brings. */
-export const gainOf = ({ game, mode, level, solvable, again }: Pick<GameState, 'game' | 'mode' | 'level' | 'solvable' | 'again'>) =>
-  solvable || again ? 0 : pointsFor(kindOf(game), mode, level ?? undefined)
+export const gainOf = ({ game, mode, level, solvable, again, vegas }: Pick<GameState, 'game' | 'mode' | 'level' | 'solvable' | 'again' | 'vegas'>) =>
+  solvable || again || vegas ? 0 : pointsFor(kindOf(game), mode, level ?? undefined)
 /** Across all games. `wins`: of the one on the table. */
 export const totalOf = ({ game, record, otherScore }: GameState, wins = record.wins) => otherScore + scoreOf(kindOf(game), wins)
+
+/** The rules as they stand after the moves of this game: in Vegas they say how often the waste can still be turned over. */
+export const kindNow = ({ game, mode, vegas, session, lesson }: Pick<GameState, 'game' | 'mode' | 'vegas' | 'session'> & Partial<Pick<GameState, 'lesson'>>): Kind =>
+  vegas && !lesson ? vegasKind(turnsOf({ mode, session })) : kindOf(game)
+const turnsOf = ({ mode, session }: Pick<GameState, 'mode' | 'session'>) =>
+  turnsLeft(mode === 3 ? 3 : 1, session.played.slice(0, session.at).map((p) => p.move))
+/** In Vegas: which pass through the stock this is, and how many there are. */
+export function passNow(state: Pick<GameState, 'mode' | 'session'>) {
+  const all = passesOf(state.mode === 3 ? 3 : 1)
+  return { n: all - turnsOf(state), all }
+}
+/** In dollars, what this game of Vegas has brought so far. Nothing before the first move, or if it was played before. */
+export const cashNow = ({ vegas, again, session }: GameState) => (vegas && !again && session.played.length ? cashOf(homeOf(session.table)) : 0)
+/** In dollars, all games of Vegas together with the one that is running. */
+export const balanceOf = (state: GameState) =>
+  sumOf(state.vegasGames) + (state.phase === 'playing' || state.phase === 'resolving' ? cashNow(state) : 0)
 
 /** The whole game without a screen: the table on the page only shows this state and calls these methods. */
 export class Game {
@@ -143,7 +166,7 @@ export class Game {
   }
 
   get kind(): Kind {
-    return kindOf(this.state.game)
+    return kindNow(this.state)
   }
 
   private loadAny(): GameState {
@@ -160,7 +183,7 @@ export class Game {
     const kind = kindOf(game)
     const progress = progressOf(kind, goal, session.table, session.at)
     return {
-      deal, mode, level, session, again: true, solvable: false, chosen: false, offer: kind.finish(session.table, mode),
+      deal, mode, level, session, again: true, solvable: false, chosen: false, vegas: false, offer: kind.finish(session.table, mode),
       challenge: { day, goal, progress, told, sign: false }, begun: { day, game },
     }
   }
@@ -184,12 +207,14 @@ export class Game {
     const mode = saved?.mode ?? settings.mode
     const session = saved?.session ?? begin(kind.deal(next.deal, mode))
     const begun = this.saves.challenge()
+    const vegas = saved?.vegas ?? settings.vegas
     const others = KINDS.filter((other) => other !== kind)
     return {
-      game, ...next, mode, session, record, settings,
+      game, ...next, mode, vegas, session, record, settings,
       chosen: saved?.chosen ?? false,
       otherScore: others.reduce((sum, other) => sum + scoreOf(other, this.saves.record(other.id)?.wins ?? []), 0),
-      solvable: saved?.solvable ?? settings.solvable,
+      vegasGames: this.saves.vegas().games,
+      solvable: saved?.solvable ?? (settings.solvable && !vegas),
       phase: 'playing',
       lost: false,
       blocked: false,
@@ -199,7 +224,7 @@ export class Game {
       begun: begun && { day: begun.day, game: begun.game },
       truth: null,
       hint: null,
-      offer: kind.finish(session.table, mode),
+      offer: kindNow({ game, mode, vegas, session }).finish(session.table, mode),
       dealt: saved ? 0 : 1,
       cannotSave: false,
     }
@@ -217,7 +242,7 @@ export class Game {
     clearTimeout(this.searching)
     const left = this.saves.challenge()
     if (left?.running) this.saves.keepChallenge(left.session.played.length ? { ...left, running: false } : null)
-    const { settings: { mode: _mode, level: _level, solvable: _solvable, taught: _taught, ...shared }, cannotSave } = this.state
+    const { settings: { mode: _mode, level: _level, solvable: _solvable, vegas: _vegas, taught: _taught, ...shared }, cannotSave } = this.state
     const next = this.load(game)
     // Where nothing can be saved, what was set must not be forgotten.
     const settings = { ...next.settings, ...shared }
@@ -247,7 +272,7 @@ export class Game {
   private play(saved: SavedChallenge, dealt: number) {
     clearTimeout(this.timer)
     clearTimeout(this.searching)
-    const { settings: { mode: _mode, level: _level, solvable: _solvable, taught: _taught, ...shared }, cannotSave } = this.state
+    const { settings: { mode: _mode, level: _level, solvable: _solvable, vegas: _vegas, taught: _taught, ...shared }, cannotSave } = this.state
     const next = this.load(saved.game)
     this.spent = saved.time
     this.set({ ...next, settings: { ...next.settings, ...shared }, cannotSave, ...this.asChallenge(saved), dealt })
@@ -329,10 +354,10 @@ export class Game {
   }
 
   private keep() {
-    const { game, lesson, challenge, deal, mode, session, phase, level, solvable, again, chosen } = this.state
+    const { game, lesson, challenge, deal, mode, session, phase, level, solvable, again, vegas, chosen } = this.state
     if (!this.awake || lesson) return
     if (challenge) return this.saves.keepChallenge(phase === 'won' ? null : { game, day: challenge.day, session, running: true, told: challenge.told, time: this.spent ?? 0 })
-    this.saves.keepGame(game, phase === 'won' || phase === 'over' ? null : { deal, mode, session, ...(level && { level }), solvable, again, chosen, counted: this.counted, time: this.spent })
+    this.saves.keepGame(game, phase === 'won' || phase === 'over' ? null : { deal, mode, session, ...(level && { level }), solvable, again, vegas, chosen, counted: this.counted, time: this.spent })
   }
 
   /** How long this game has been played, in milliseconds. Null if nobody knows, because it began before there was a clock. */
@@ -362,27 +387,28 @@ export class Game {
   private follow(session: Session, phase: GameState['phase'] = 'playing') {
     this.tick()
     let { record } = this.state
-    const { kind } = this
-    const { game, lesson, deal, mode, level, solvable, again, chosen } = this.state
+    const { game, lesson, deal, mode, level, solvable, again, vegas, chosen } = this.state
+    const kind = lesson ? this.kind : kindNow({ game, mode, vegas, session })
     if (lesson) {
       const done = session.at >= kind.lessons[lesson.at]!.moves.length
       return this.set({ session, hint: null, lesson: { ...lesson, done } })
     }
     // A deal played once more changes neither score nor statistics. One that was chosen won't come with points later either.
-    if (!this.counted && (!again || chosen) && session.at > 0) {
+    if (!this.counted && ((!again && !vegas) || chosen) && session.at > 0) {
       this.counted = true
       record = this.saves.changeRecord(game, record, (r) => ({ ...r, seen: r.seen.includes(deal) ? r.seen : [...r.seen, deal] }))
     }
     if (kind.isWon(session.table)) {
-      if (!again) {
+      if (!again && !vegas) {
         const win: Win = { deal, mode, at: this.needs.now(), ...(level && { level }), ...(solvable && { solvable }) }
         record = this.saves.changeRecord(game, record, (r) => ({ ...r, wins: [...r.wins, win] }))
         record = this.writeLine(record, true, 'yes', session.at)
       }
       phase = 'won'
     }
+    const vegasGames = phase === 'won' ? this.cashOut(session) : this.state.vegasGames
     const lost = phase === 'playing' && this.state.lost
-    this.set({ ...this.followChallenge(session, phase), session, phase, record, lost, blocked: false, hint: null, offer: phase === 'playing' ? kind.finish(session.table, mode) : null })
+    this.set({ ...this.followChallenge(session, phase), session, phase, record, vegasGames, lost, blocked: false, hint: null, offer: phase === 'playing' ? kind.finish(session.table, mode) : null })
     this.lookForAWayOn()
   }
 
@@ -396,6 +422,19 @@ export class Game {
     // A win has a sign of its own, and while the game finishes by itself one is on its way.
     const challenged = { ...challenge, progress, told: true, sign: phase === 'playing' }
     return { challenge: challenged, marks: this.saves.addMarks({ [game]: [challenge.day] }), ...(phase === 'won' && { begun: null }) }
+  }
+
+  /** A game of Vegas ends, and what it brought goes into the balance. */
+  private cashOut(session = this.state.session): readonly VegasGame[] {
+    const { vegas, again, deal, mode, vegasGames } = this.state
+    if (!vegas || again || !session.played.length) return vegasGames
+    const ended = { deal, mode, home: homeOf(session.table), at: this.needs.now() }
+    return this.saves.changeVegas((now) => ({ ...now, games: [...now.games, ended] })).games
+  }
+
+  /** The balance starts anew. A game that is running goes on. */
+  resetVegas() {
+    this.set({ vegasGames: this.saves.changeVegas(() => ({ since: this.needs.now(), games: [] })).games })
   }
 
   /** A game is over. One that began before there were lines is counted as it was then. */
@@ -521,32 +560,32 @@ export class Game {
 
   newDeal() {
     if (this.state.challenge) return this.stopChallenge()
-    const { game, settings, phase, deal, mode } = this.state
-    const record = phase === 'won' || phase === 'over' ? this.state.record : this.writeLine(this.state.record, false, this.kind.verdictOf(deal, mode) ?? 'unknown')
+    const { game, settings, phase, deal, mode, vegas } = this.state
+    const record = vegas || phase === 'won' || phase === 'over' ? this.state.record : this.writeLine(this.state.record, false, this.kind.verdictOf(deal, mode) ?? 'unknown')
     this.state = { ...this.state, record }
-    this.begin({ mode: settings.mode, solvable: settings.solvable, chosen: false, ...this.needs.nextDeal({ ...settings, game }, new Set(record.seen)) })
+    this.begin({ mode: settings.mode, solvable: settings.solvable && !settings.vegas, vegas: settings.vegas, chosen: false, ...this.needs.nextDeal({ ...settings, game }, new Set(record.seen)) })
   }
 
   /** The same deal from the start, without points. */
   tryAgain() {
     const { challenge, game } = this.state
     if (challenge) return this.startChallenge(challenge.day, game, true)
-    const { deal, mode, level, solvable, chosen } = this.state
-    this.begin({ deal, mode, level, solvable, chosen, again: true })
+    const { deal, mode, level, solvable, vegas, chosen } = this.state
+    this.begin({ deal, mode, level, solvable, vegas, chosen, again: true })
     this.measure()
   }
 
   /** A deal that the player asked for. What was on the table before is not asked about here. */
-  playDeal({ game, mode, deal }: DealCode) {
+  playDeal({ game, mode, deal, vegas = false }: DealCode) {
     this.switchTo(game)
-    this.begin({ deal, mode, level: null, solvable: false, chosen: true, again: true })
+    this.begin({ deal, mode, level: null, solvable: false, vegas, chosen: true, again: true })
     this.measure()
   }
 
   /** The level of a chosen deal is not known at first. */
   private measure() {
-    const { chosen, level, game, mode, deal } = this.state
-    if (!chosen || level) return
+    const { chosen, level, game, mode, deal, vegas } = this.state
+    if (!chosen || level || vegas) return
     void this.needs.measure?.({ game, mode, deal }).then((level) => {
       const now = this.state
       if (level && this.awake && now.chosen && now.game === game && now.mode === mode && now.deal === deal) this.set({ level })
@@ -571,18 +610,20 @@ export class Game {
       const saved = this.saves.game(id)
       if (saved?.session.played.length) games[id] = saved
     }
-    return { savedAt: this.needs.now(), records, games, marks: this.saves.marks() }
+    return { savedAt: this.needs.now(), records, games, vegas: this.saves.vegas(), marks: this.saves.marks() }
   }
 
   /** Adds what was kept elsewhere. Nothing that is here gets lost, and the same twice changes nothing. */
-  addProgress({ records, games, marks }: Progress) {
+  addProgress({ records, games, vegas, marks }: Progress) {
     this.rest()
     this.saves.addMarks(marks)
+    const mineInVegas = this.saves.changeVegas((now) => mergeVegas(now, vegas))
     for (const { id } of KINDS) {
       const mine = this.recordOf(id)
       const saved = games[id]
       // A deal that was begun here goes on here, or was finished.
-      const takes = saved && !this.isRunning(id) && !mine.seen.includes(saved.deal)
+      const isOver = saved?.vegas ? mineInVegas.games.some((game) => isSameGame(game, saved)) : false
+      const takes = saved && !isOver && !this.isRunning(id) && !mine.seen.includes(saved.deal)
       const theirs = records[id]
       if (theirs) this.saves.changeRecord(id, mine, (now) => mergeRecords(now, theirs))
       if (takes) this.saves.keepGame(id, saved)
@@ -593,14 +634,16 @@ export class Game {
     this.rateOldWins()
   }
 
-  private begin(next: Pick<GameState, 'deal' | 'mode' | 'level' | 'solvable' | 'again' | 'chosen'>) {
+  private begin(next: Pick<GameState, 'deal' | 'mode' | 'level' | 'solvable' | 'again' | 'vegas' | 'chosen'>) {
     clearTimeout(this.timer)
+    const { phase } = this.state
+    const vegasGames = phase === 'playing' || phase === 'resolving' ? this.cashOut() : this.state.vegasGames
     this.counted = false
     this.spent = 0
     this.way = null
     const session = begin(this.kind.deal(next.deal, next.mode))
-    const offer = this.kind.finish(session.table, next.mode)
-    this.set({ ...next, session, offer, phase: 'playing', lost: false, blocked: false, lesson: null, truth: null, hint: null, dealt: this.state.dealt + 1 })
+    const offer = kindNow({ ...next, game: this.state.game, session }).finish(session.table, next.mode)
+    this.set({ ...next, session, vegasGames, offer, phase: 'playing', lost: false, blocked: false, lesson: null, truth: null, hint: null, dealt: this.state.dealt + 1 })
     this.lookForAWayOn()
   }
 
@@ -616,7 +659,7 @@ export class Game {
     const before = this.state.record
     const record = this.writeLine(before, false, truth ?? 'unknown')
     const line = record === before ? undefined : record.lines.at(-1)
-    this.set({ phase: 'over', offer: null, hint: null, truth: truth ?? 'looking', record })
+    this.set({ phase: 'over', vegasGames: this.cashOut(), offer: null, hint: null, truth: truth ?? 'looking', record })
     if (truth) return
     this.search(this.kind.searchWin(this.kind.deal(deal, mode), mode, MOST_FOR_TRUTH), 0, ({ answer }) => {
       const isIt = (l: Line) => line && l.at === line.at && l.deal === deal && l.mode === mode
