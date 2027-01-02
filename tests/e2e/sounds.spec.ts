@@ -46,6 +46,7 @@ test('at volume 0 nothing is played, and the menu switches the sounds on', async
   await page.keyboard.press('h')
   expect(await started(page)).toBe(0)
   await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('button', { name: 'Sound and language' }).click()
   await page.getByLabel('Sounds: Volume').fill('50')
   await expect.poll(() => started(page)).toBeGreaterThan(0)
   await page.reload()
