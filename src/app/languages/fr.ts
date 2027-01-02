@@ -134,7 +134,7 @@ const fr: Texts = {
     begin: 'Commencer celui-ci',
     keep: 'Le laisser attendre',
     count: '{done} sur {all}',
-    over: '{n} coups de trop. « Annuler » les reprend.',
+    over: 'Coups en trop : {n}. « Annuler » les reprend.',
     doneTitle: 'Défi réussi !',
     doneText: 'Il est marqué dans le calendrier.',
     playOn: 'Continuer à jouer',

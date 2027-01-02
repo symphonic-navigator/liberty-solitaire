@@ -134,7 +134,7 @@ const it: Texts = {
     begin: 'Comincia questa',
     keep: 'Lasciala in attesa',
     count: '{done} di {all}',
-    over: '{n} mosse di troppo. «Annulla» le riporta indietro.',
+    over: 'Mosse di troppo: {n}. «Annulla» le riporta indietro.',
     doneTitle: 'Sfida riuscita!',
     doneText: 'È segnata nel calendario.',
     playOn: 'Continua a giocare',

@@ -132,7 +132,7 @@ const en = {
     begin: 'Begin this one',
     keep: 'Leave it waiting',
     count: '{done} of {all}',
-    over: '{n} moves too many. Undo brings them back.',
+    over: 'Moves too many: {n}. Undo brings them back.',
     doneTitle: 'Challenge done!',
     doneText: 'It is marked in the calendar.',
     playOn: 'Play on',

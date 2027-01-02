@@ -134,7 +134,7 @@ const es: Texts = {
     begin: 'Empezar este',
     keep: 'Dejarlo esperando',
     count: '{done} de {all}',
-    over: 'Sobran {n} movimientos. «Deshacer» los recupera.',
+    over: 'Movimientos de más: {n}. «Deshacer» los recupera.',
     doneTitle: '¡Desafío conseguido!',
     doneText: 'Queda marcado en el calendario.',
     playOn: 'Seguir jugando',

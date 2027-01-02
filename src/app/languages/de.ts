@@ -134,7 +134,7 @@ const de: Texts = {
     begin: 'Diese beginnen',
     keep: 'Warten lassen',
     count: '{done} von {all}',
-    over: '{n} Züge zu viel. „Zurück“ holt sie wieder.',
+    over: 'Züge zu viel: {n}. „Zurück“ holt sie wieder.',
     doneTitle: 'Geschafft!',
     doneText: 'Im Kalender steht jetzt ein Zeichen dafür.',
     playOn: 'Weiterspielen',
