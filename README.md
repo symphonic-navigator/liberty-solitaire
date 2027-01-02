@@ -11,7 +11,7 @@ king. Win, and the four towers lift off.
 
 ## State
 
-Three games: **Klondike** with draw 1 or draw 3, **FreeCell**, and **Spider** with one or two houses. FreeCell and Spider offer a short
+Three games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, and **Spider** with one or two houses. FreeCell and Spider offer a short
 tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
 Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
