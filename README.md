@@ -11,8 +11,8 @@ king. Win, and the four towers lift off.
 
 ## State
 
-Three games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, and **Spider** with one or two houses. FreeCell and Spider offer a short
-tutorial at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
+Three games: **Klondike** with draw 1 or draw 3, for points or by Vegas rules, **FreeCell**, and **Spider** with one or two houses. Each
+has a short tutorial, which FreeCell and Spider offer at the first visit. Unlimited undo, auto-resolve, one score across all games, and five languages (German, English, French,
 Spanish, Italian). Each game waits where you left it while you play another. Six songs, sounds made by code, lift doors, hints, and a detector that says so when a game
 can't be won any more. Playable by mouse, touch, keyboard or controller. Still to come: desktop builds. See the [specs](docs/specs).
 
@@ -57,6 +57,38 @@ The balance runs on from game to game and may go below zero. It buys nothing, an
 really shuffled deck, without levels. Undo is free here too, and gives back money and passes. Hints, "Finish" and the message that there is
 nothing more to earn all keep to the passes you have left.
 
+## Your way to play
+
+In the menu under *Comfort*: move cards by one click instead of dragging, play faster or without motion, mirror the table for the left
+hand, switch on high contrast, and show time and moves. High contrast and reduced motion also follow what your system asks for.
+
+After each move the game puts into words what happened, and T reads the whole table. That is meant for screen readers, but nobody has
+tried it with a real one yet. If you do, please tell us how it went.
+
+## Statistics
+
+For each game, mode and level: played, won, best time, fewest moves, and the longest row of wins. Deals that could not be won are counted
+apart and don't spoil your win rate. There are no reminders and no streaks to lose. Nothing leaves your device.
+
+## Deal numbers
+
+Every deal has a code, which you can type in, or pass on as a link:
+
+| Code | Means |
+|---|---|
+| `K1-20417`, `K3-20417` | Klondike, draw 1 or draw 3 |
+| `V1-20417`, `V3-20417` | Klondike by Vegas rules, with the same cards as `K1` and `K3` |
+| `F-20417` | FreeCell |
+| `S1-20417`, `S2-20417` | Spider, one or two houses |
+
+[#K3-20417](https://symphonic-navigator.github.io/liberty-solitaire/#K3-20417) opens that deal. The number goes from 1 to 4,294,967,295 and
+always means the same cards. A deal that you choose brings no points and no Vegas money, and nobody has checked whether it can be won.
+
+## Keep your progress
+
+Score, statistics and running games live in your browser, and a browser can lose them. *Keep my progress* in the menu saves them as a file
+or text. Loading it, here or on another device, adds what is missing and never deletes anything.
+
 ## Sound
 
 Every sound is computed by the [synthesizer in the game](src/app/sound/synth.ts), no recordings. A card that goes to its foundation plays
@@ -72,10 +104,11 @@ separate volumes in the menu; 0 is off.
 | put a held card back | | Esc | B |
 | draw; in Spider, deal a row | click on the stock | Space | X |
 | hint: the best move by the cards you can see; when a game only looks stuck, the way on | button | H | Y |
-| undo / redo | buttons | Ctrl+Z / Ctrl+Shift+Z | LB / RB |
+| undo / redo | buttons; right click is undo | Ctrl+Z / Ctrl+Shift+Z | LB / RB |
 | finish the game, when no decision is left | button | F | hold View |
 | menu | button | Esc | Menu |
 | new game, music | buttons | N, M | in the menu |
+| read the table aloud, with a screen reader | | T | |
 
 The cursor stops only at cards that have a move. A picked-up card flies to the most likely place at once; the arrows lead to the
 others. The game shows the symbols of the controller you hold: Xbox, PlayStation or Nintendo. A browser reveals a controller
@@ -111,6 +144,7 @@ pnpm e2e          # plays the built game in a browser
 | `src/art/art-deco` | the cards, drawn by code |
 | `src/app` | table, motion, score, languages |
 | `src/app/games` | one description per game: where its piles lie, its rules, solver, levels and tutorial |
+| `src/app/menu` | the pages of the menu |
 | `src/app/deals` | the lists of deals |
 | `tools` | makes the lists of deals |
 

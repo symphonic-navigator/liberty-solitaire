@@ -18,6 +18,7 @@ const teach = (columns: readonly string[], others: Readonly<Record<string, strin
 
 export const spiderKind: Kind = {
   id: 'spider',
+  codes: { 1: 'S1', 2: 'S2' },
   name: 'Spider',
   version: spider.version,
   board: {

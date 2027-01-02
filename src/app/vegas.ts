@@ -10,6 +10,27 @@ export interface VegasGame {
   readonly at: number
 }
 
+export interface VegasRecord {
+  /** When the player last went back to zero, or 0. */
+  readonly since: number
+  readonly games: readonly VegasGame[]
+}
+export const NO_VEGAS: VegasRecord = { since: 0, games: [] }
+
+/** The deals are random, so the same cards twice are the same game, perhaps ended on two devices. */
+export const isSameGame = (a: Pick<VegasGame, 'deal' | 'mode'>, b: Pick<VegasGame, 'deal' | 'mode'>) => a.deal === b.deal && a.mode === b.mode
+
+/** Each game once. What came before the last "Back to zero" stays away. */
+export function mergeVegas(mine: VegasRecord, theirs: VegasRecord): VegasRecord {
+  const since = Math.max(mine.since, theirs.since)
+  const first = new Map<string, VegasGame>()
+  for (const game of [...mine.games, ...theirs.games].toSorted((a, b) => a.at - b.at || b.home - a.home)) {
+    const key = `${game.mode}:${game.deal}`
+    if (game.at >= since && !first.has(key)) first.set(key, game)
+  }
+  return { since, games: [...first.values()] }
+}
+
 export const sumOf = (games: readonly VegasGame[]) => games.reduce((sum, { home }) => sum + cashOf(home), 0)
 
 /** For the statistics. Null where there is no game yet. */

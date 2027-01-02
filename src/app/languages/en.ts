@@ -115,6 +115,7 @@ const en = {
     unknownText: 'Not even our solver knows whether this deal could be won with endless passes.',
     cashed: 'Cards home: {n}. This game: {cash}.',
     winAgain: 'You have played this deal before, so it brings no money.',
+    winChosen: 'You chose this deal yourself, so it brings no money.',
     best: 'Best game',
     average: 'Cards home, on average',
     allHome: 'All 52 home',

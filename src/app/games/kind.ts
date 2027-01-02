@@ -91,5 +91,7 @@ export interface Kind {
   oddsOf(mode: number, level: Level): number | null
   verdictOf(deal: number, mode: number): 'yes' | 'no' | null
   levelOf(deal: number, mode: number): Level
+  /** What a deal of each mode is called when it is passed on, before the dash. Never change one: links would mean other deals. */
+  readonly codes: Readonly<Record<number, string>>
   readonly lessons: readonly Lesson[]
 }

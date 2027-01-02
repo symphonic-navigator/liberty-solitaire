@@ -80,6 +80,18 @@
   .button:hover:enabled { background: var(--color-wine); }
   .button:disabled { opacity: 0.4; cursor: default; }
   .button.chosen, .button.chosen:hover:enabled { background: var(--color-gold); color: var(--color-table); }
+  .field {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 9px 12px 5px;
+    border: 1px solid var(--color-gold);
+    background: var(--color-table);
+    color: var(--color-cream);
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .field::placeholder { color: var(--color-cream); opacity: 0.45; }
   /* A double gold line, like the frames in the lift. */
   .framed {
     border: 2px solid var(--color-gold);
