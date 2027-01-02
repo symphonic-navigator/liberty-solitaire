@@ -10,6 +10,7 @@ const teach = (columns: readonly string[], others: Readonly<Record<string, strin
 
 export const freecellKind: Kind = {
   id: 'freecell',
+  codes: { 1: 'F' },
   name: 'FreeCell',
   version: freecell.version,
   board: {

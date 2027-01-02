@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { canRedo, canUndo, type Session } from '../engine/session'
+import { clearAddress, readAddress } from './address'
 import { Challenges, dayText, goalText } from './Challenges'
-import { dayOf, type Day } from './challenges/days'
+import { dayOf, isDay, isOpen, type Day } from './challenges/days'
+import { codeOf, type DealCode } from './codes'
 import { Controllers, type Command, type Pad } from './controllers'
 import { Clock } from './Clock'
 import type { Cursor, Direction } from './cursor'
 import { Dialog } from './Dialog'
 import { Doors, type DoorState } from './Doors'
-import { isSlider, moveFocus, pressFocused } from './focus'
-import { gainOf, totalOf, type Game } from './game'
+import { isSlider, isWriting, moveFocus, pressFocused } from './focus'
+import { gainOf, totalOf, type Game, type GameState } from './game'
 import { kindOf } from './games'
 import type { GameId } from './games/kind'
 import type { Jukebox } from './jukebox'
@@ -16,7 +18,7 @@ import { Key, type Shown } from './Key'
 import { pickLanguage, say, texts } from './languages'
 import { Menu } from './menu/Menu'
 import { setSpeed } from './motion'
-import { oddsText } from './names'
+import { gameName, oddsText } from './names'
 import { Score } from './Score'
 import { Seat } from './seat'
 import type { Sounds } from './sound/player'
@@ -35,8 +37,6 @@ const keepFocus = (e: MouseEvent) => e.preventDefault()
 const ARROWS: Readonly<Record<string, Direction>> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 const isArrow = (command: Command): command is Direction => ['up', 'down', 'left', 'right'].includes(command)
 
-/** Links always lead there. What follows the # may not reach the game inside an artifact. */
-const HOME = 'https://symphonic-navigator.github.io/liberty-solitaire/'
 const CONTRAST = matchMedia('(prefers-contrast: more)')
 const onContrast = (listener: () => void) => {
   CONTRAST.addEventListener('change', listener)
@@ -72,30 +72,63 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
 
   const gain = gainOf(state)
   // The odds belong to the list. A deal from before the list has none.
-  const isListed = useMemo(() => !!kind.verdictOf(deal, mode), [kind, deal, mode])
+  const isListed = useMemo(() => !state.again && !!kind.verdictOf(deal, mode), [kind, deal, mode, state.again])
   const about = lesson
     ? [kind.name, t.howTo, say(t.lessonOf, { n: lesson.at + 1, all: kind.lessons.length })]
     : challenge
-      ? [dayText(challenge.day, language), t.levels[level], goalText(t, state.game, challenge.goal)]
-      : [t.levels[level], gain ? number(gain) : t.noPoints]
+      ? [dayText(challenge.day, language), ...(level ? [t.levels[level]] : []), goalText(t, state.game, challenge.goal)]
+      : [...(level ? [t.levels[level]] : []), gain ? number(gain) : t.noPoints]
   if (challenge && !lesson) {
     const { done, all, over } = challenge.progress
     if (over) about.push(say(t.challenges.over, { n: done - all }))
     else if (challenge.goal.kind !== 'win') about.push(say(t.challenges.count, { done, all }))
   }
   if (!lesson && (challenge || state.game !== 'klondike')) about.unshift(kind.name)
-  if (!lesson && !challenge && (state.solvable || (!state.again && isListed))) about.push(oddsText(t, kind, mode, level, state.solvable))
+  if (!lesson && state.chosen) about.push(t.chosen)
+  else if (!lesson && !challenge && level && (state.solvable || (!state.again && isListed))) about.push(oddsText(t, kind, mode, level, state.solvable))
+
+  // A deal that the player asked for, by its number or a link, while something stands in its way.
+  const [wanted, setWanted] = useState<{ code: DealCode; from: GameId; behind: GameState['challenge'] } | null>(null)
+  /** Cards on the table: the deal that was asked for, or any. */
+  const dealNext = () => {
+    if (wanted) game.playDeal(wanted.code)
+    else game.newDeal()
+    setWanted(null)
+  }
+  const ask = (code: DealCode) => {
+    const { game: from, challenge: behind } = game.state
+    setOpen(null)
+    if (game.state.lesson) game.stopTeaching()
+    game.switchTo(code.game)
+    const { state } = game
+    const isThere = (state.phase === 'playing' || state.phase === 'resolving') && state.mode === code.mode && state.deal === code.deal
+    if (!isThere) {
+      if (game.isRunning() || state.phase === 'won') setWanted({ code, from, behind })
+      if (state.phase === 'won') return setDoors('closing')
+      if (game.isRunning()) return setOpen('leave')
+      game.playDeal(code)
+    }
+    offer(code.game)
+  }
+  /** "Keep playing": everything is as it was before the question. */
+  const stay = () => {
+    setOpen(null)
+    if (wanted?.behind) game.startChallenge(wanted.behind.day, wanted.from)
+    else if (wanted) game.switchTo(wanted.from)
+    setWanted(null)
+  }
 
   const newGame = () => {
     if (lesson) return game.stopTeaching()
     if (challenge) return openCalendar()
     if (phase === 'won') setDoors('closing')
-    else if (phase !== 'over' && session.at > 0) return state.lost ? game.giveUp() : setOpen('leave')
-    else game.newDeal()
+    else if (phase !== 'over' && session.played.length > 0) return state.lost ? game.giveUp() : setOpen('leave')
+    else dealNext()
   }
   /** The calendar, at the day that lies on the table or else today. After a win there is nothing to go back to but the game that waits. */
-  const openCalendar = () => {
-    const day = challenge?.day ?? dayOf(new Date())
+  const openCalendar = (wish?: Day) => {
+    const today = dayOf(new Date())
+    const day = wish && isOpen(wish, today) ? wish : challenge?.day ?? today
     if (challenge && phase === 'won') leaveChallenge()
     setOpen({ day })
   }
@@ -103,20 +136,11 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     if (phase === 'won') jukebox.land()
     game.stopChallenge()
   }
-  const shareDay = async (day: Day) => {
-    const link = `${HOME}#${day}`
-    try {
-      await navigator.clipboard.writeText(link)
-      return null
-    } catch {
-      return link
-    }
-  }
   const arrive = () => {
     if (doors === 'opening') return setDoors('open')
     if (elsewhere) return setDoors('closed')
     jukebox.land()
-    game.newDeal()
+    dealNext()
     setDoors('opening')
   }
   /** `firmly` also when another window plays. A controller reaches every window, so it may not do that. */
@@ -127,6 +151,8 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     play()
     jukebox.land()
     game.wake()
+    // Dealt before the player's eyes, if nothing stands in its way. Otherwise it is asked about once the doors are open.
+    if (invited && !isDay(invited) && !game.isRunning(invited.game)) game.playDeal(invited)
     setElsewhere(false)
     setDoors('opening')
   }
@@ -145,6 +171,9 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
   const choose = (id: GameId) => {
     setOpen(null)
     game.switchTo(id)
+    offer(id)
+  }
+  const offer = (id: GameId) => {
     const { settings } = game.state
     // Whoever finds this game knows Klondike, as likely as not.
     if (id !== 'klondike' && !settings.taught && kindOf(id).lessons.length) setOpen('offer')
@@ -155,6 +184,27 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
     game.change({ taught: true })
     if (yes) game.teach()
   }
+  // What a link asks for. It waits for the doors.
+  const [invited, setInvited] = useState(readAddress)
+  useEffect(() => {
+    const look = () => {
+      const code = readAddress()
+      if (!code) return
+      clearAddress()
+      setInvited(code)
+    }
+    look()
+    addEventListener('hashchange', look)
+    return () => removeEventListener('hashchange', look)
+  }, [])
+  useEffect(() => {
+    if (!invited || doors !== 'open') return
+    setInvited(null)
+    if (!isDay(invited)) ask(invited)
+    // A day still to come leads to today.
+    else openCalendar(invited)
+  }, [invited, doors])
+
   const toggleMusic = () => game.change({ music: !settings.music })
 
   useEffect(() => jukebox.set(settings.music, settings.volume), [settings.music, settings.volume])
@@ -213,6 +263,7 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
         // Enter, Space, Tab and Esc mean there what they mean everywhere.
         const checks = e.key === 'Enter' && document.activeElement instanceof HTMLInputElement && !isSlider(document.activeElement)
         if (!arrow && !checks) return
+        if (isWriting(document.activeElement) && (checks || arrow === 'left' || arrow === 'right' || document.activeElement instanceof HTMLTextAreaElement)) return
         e.preventDefault()
         setShown('keys')
         return arrow ? moveFocus(box, arrow, true) : pressFocused(box, true)
@@ -417,13 +468,13 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
         </div>
       )}
 
-      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} sounds={sounds} symbols={shown} onNext={newGame} onAgain={() => { jukebox.land(); game.tryAgain() }} />}
+      {phase === 'won' && <Win state={state} t={t} language={language} jukebox={jukebox} sounds={sounds} symbols={shown} played={game.time} onNext={newGame} onAgain={() => { jukebox.land(); game.tryAgain() }} />}
 
-      <Doors state={doors} t={t} sounds={sounds} symbols={shown} elsewhere={elsewhere} onEnter={() => void enter(true)} onArrive={arrive} />
+      <Doors state={doors} t={t} sounds={sounds} symbols={shown} elsewhere={elsewhere} invited={isDay(invited) ? say(t.challenges.invited, { day: dayText(invited, language) }) : invited ? say(t.invited, { game: gameName(t, invited), code: codeOf(invited) }) : ''} onEnter={() => void enter(true)} onArrive={arrive} />
 
       {open && typeof open === 'object' && (
         <Challenges
-          state={state} t={t} language={language} first={open.day} onClose={close} onShare={shareDay}
+          state={state} t={t} language={language} first={open.day} onClose={close}
           onPlay={(day, id) => { close(); game.startChallenge(day, id) }}
         />
       )}
@@ -440,11 +491,11 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
       )}
 
       {open === 'leave' && (
-        <Dialog title={t.leaveTitle} onClose={close}>
+        <Dialog title={t.leaveTitle} onClose={stay}>
           <p className="mb-6">{t.leaveText}</p>
           <div className="flex flex-wrap gap-3">
             <button className="button chosen" onClick={() => { close(); game.giveUp() }}>{t.newGame}</button>
-            <button className="button" onClick={close}>{t.leaveNo}</button>
+            <button className="button" onClick={stay}>{t.leaveNo}</button>
           </div>
         </Dialog>
       )}
@@ -465,13 +516,13 @@ export function App({ game, cursor, jukebox, sounds }: Props) {
           <p className="mb-6" role="status">{t[`${truth}Text`]}</p>
           <div className="flex flex-wrap gap-3">
             <button className="button chosen" autoFocus onClick={newGame}>{t.newGame}</button>
-            {truth !== 'no' && <button className="button" onClick={() => game.tryAgain()}>{t.tryAgain} ({t.noPoints})</button>}
+            {truth !== 'no' && <button className="button" onClick={() => { setWanted(null); game.tryAgain() }}>{t.tryAgain} ({t.noPoints})</button>}
           </div>
         </Dialog>
       )}
 
       {open === 'menu' && (
-        <Menu game={game} state={state} t={t} sounds={sounds} language={language} number={number} onClose={close} onNew={() => { close(); if (challenge) leaveChallenge(); else newGame() }} onCalendar={openCalendar} onChoose={choose} />
+        <Menu game={game} state={state} t={t} sounds={sounds} language={language} number={number} symbols={shown} onPlay={ask} onClose={close} onNew={() => { close(); if (challenge) leaveChallenge(); else newGame() }} onCalendar={() => openCalendar()} onChoose={choose} />
       )}
 
       {/* What only a screen reader says. The space makes it speak when the same thing happens twice. */}

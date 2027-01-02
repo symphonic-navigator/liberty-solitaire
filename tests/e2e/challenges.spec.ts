@@ -126,6 +126,18 @@ test('a win ends at the calendar, without points', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
+test('a link leads to its day, and a day to come to today', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-03-10T10:00:00'))
+  await page.goto('/#2027-02-03')
+  await expect(page.getByText('the challenges of 3 February')).toBeVisible()
+  await page.getByRole('button', { name: 'Step in' }).click()
+  await expect(page.getByRole('heading', { name: 'Wednesday 3 February' })).toBeVisible()
+  expect(new URL(page.url()).hash).toBe('')
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => void (location.hash = '#2027-04-01'))
+  await expect(page.getByRole('heading', { name: 'Wednesday 10 March' })).toBeVisible()
+})
+
 test('by keyboard alone, from the menu to the table', async ({ page }) => {
   await open(page, '2027-01-05')
   await page.keyboard.press('Escape')

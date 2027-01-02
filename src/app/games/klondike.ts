@@ -17,6 +17,7 @@ const teach = (columns: readonly string[], others: Readonly<Record<string, strin
 
 export const klondikeKind: Kind = {
   id: 'klondike',
+  codes: { 1: 'K1', 3: 'K3' },
   name: 'Klondike',
   version: klondike.version,
   board: {

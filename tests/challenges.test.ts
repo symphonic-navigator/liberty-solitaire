@@ -3,6 +3,8 @@ import { challengeOf, CHALLENGED, LISTS } from '../src/app/challenges'
 import { dayOf, FIRST_DAY, indexOf, isDay, isOpen, monthAfter, weeksOf } from '../src/app/challenges/days'
 import { progressOf } from '../src/app/challenges/goals'
 import { DEALS_PER_ENTRY, GOAL_KINDS } from '../src/app/challenges/list'
+import { readAddress } from '../src/app/address'
+import { readProgress, writeProgress, type Progress } from '../src/app/progress'
 import { Game, totalOf, type Storage } from '../src/app/game'
 import { kindOf } from '../src/app/games'
 import type { GameId } from '../src/app/games/kind'
@@ -70,7 +72,22 @@ describe('the list', () => {
   })
   it('never changes what was published', () => {
     // Should this ever fail, don't change the numbers here: friends would play different things on the same day.
-    expect(CHALLENGED.map((game) => [game, LISTS[game]!.slice(0, 1000).flat().reduce((sum, n) => (Math.imul(sum, 31) + n) | 0, 7)])).toMatchInlineSnapshot()
+    expect(CHALLENGED.map((game) => [game, LISTS[game]!.slice(0, 1000).flat().reduce((sum, n) => (Math.imul(sum, 31) + n) | 0, 7)])).toMatchInlineSnapshot(`
+      [
+        [
+          "klondike",
+          -1043882671,
+        ],
+        [
+          "freecell",
+          -1252901464,
+        ],
+        [
+          "spider",
+          -886911153,
+        ],
+      ]
+    `)
   })
   it('begins again after the last one', () => {
     expect(challengeOf(dayAt(1000), 'klondike')).toEqual(challengeOf(FIRST_DAY, 'klondike'))
@@ -201,6 +218,30 @@ describe('playing a challenge', () => {
     game.stopTeaching()
     expect(game.state.challenge).toMatchObject({ day: FIRST_DAY })
     expect(game.state.session.table).toEqual(table)
+  })
+  it('marks go along with the progress, and loading only adds some', () => {
+    const marked = (marks: object) => memory({ 'liberty-solitaire/challenges': JSON.stringify({ marks }) })
+    const file = readProgress(writeProgress(start(marked({ klondike: ['2027-01-02'], spider: ['2027-01-01'] })).progress())) as Progress
+    const game = start(marked({ klondike: ['2027-01-01'] }))
+    game.startChallenge('2027-01-03', 'klondike')
+    game.draw()
+    const { table } = game.state.session
+    for (let twice = 0; twice < 2; twice++) game.addProgress(file)
+    expect(game.state.marks).toEqual({ klondike: ['2027-01-01', '2027-01-02'], spider: ['2027-01-01'] })
+    // The challenge on the table stays there.
+    expect(game.state.challenge).toMatchObject({ day: '2027-01-03' })
+    expect(game.state.session.table).toEqual(table)
+  })
+  it('a deal chosen by its number takes the place of the challenge, which waits', () => {
+    const game = start()
+    game.startChallenge('2027-01-03', 'klondike')
+    game.draw()
+    expect(game.isRunning('klondike')).toBe(false)
+    game.playDeal({ game: 'klondike', mode: 1, deal: 5 })
+    expect(game.state).toMatchObject({ challenge: null, deal: 5, chosen: true, begun: { day: '2027-01-03' } })
+  })
+  it('a link leads to a day or to a deal', () => {
+    expect(['#2027-01-02', '#2027-02-30', '#K3-5', ''].map(readAddress)).toEqual(['2027-01-02', null, { game: 'klondike', mode: 3, deal: 5 }, null])
   })
   it.each(['nonsense', '{"rules":"klondike","day":"2027-01-01"}', '{"rules":"klondike","version":1,"day":"2027-01-01","deal":5,"draw":1,"moves":[],"at":0,"running":true}'])('starts without a damaged one: %s', (text) => {
     const game = start(memory({ 'liberty-solitaire/challenge': text, 'liberty-solitaire/challenges': '{"marks":{"klondike":["2027-01-01","x",3]}}' }))

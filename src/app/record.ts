@@ -12,18 +12,39 @@ export interface Win {
   readonly solvable?: boolean
 }
 
-/** What is kept of one game across its deals. The score is never stored, only worked out. */
+/** One finished game, won or given up. Everything on the statistics page is worked out from these. */
+export interface Line {
+  readonly deal: number
+  readonly mode: number
+  readonly level: Level
+  /** Milliseconds since 1970. */
+  readonly at: number
+  readonly won: boolean
+  /** Whether the deal could have been won, as far as anybody knows. */
+  readonly winnable: 'yes' | 'no' | 'unknown'
+  /** Milliseconds played. */
+  readonly time: number
+  /** Without those that were taken back. */
+  readonly moves: number
+  /** Played under "solvable deals only", so counted apart. */
+  readonly solvable?: boolean
+}
+
+/** What is kept of one game across its deals. Score and statistics are never stored, only worked out. */
 export interface GameRecord {
-  /** Without the deals under "solvable deals only", which are counted apart. */
+  /** Only the games from before there were lines. Nobody knows their level, time or moves. */
   readonly played: number
   readonly won: number
   readonly solvablePlayed: number
+  readonly lines: readonly Line[]
+  /** When the player began to count anew, or 0. */
+  readonly since: number
   readonly wins: readonly Win[]
   /** Deals that were begun. They don't come again until a level has run out. */
   readonly seen: readonly number[]
 }
 
-export const EMPTY_RECORD: GameRecord = { played: 0, won: 0, solvablePlayed: 0, wins: [], seen: [] }
+export const EMPTY_RECORD: GameRecord = { played: 0, won: 0, solvablePlayed: 0, lines: [], since: 0, wins: [], seen: [] }
 
 const POINTS = { easy: 1000, medium: 1500, hard: 2500 }
 /** All deals of a level give the same: a value for each deal would tell whether it can be won. */

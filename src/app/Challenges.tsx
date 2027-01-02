@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { challengeOf, CHALLENGED } from './challenges'
 import { dateOf, dayOf, FIRST_DAY, isOpen, monthAfter, monthOf, weeksOf, type Day } from './challenges/days'
 import type { Goal } from './challenges/goals'
+import { HOME } from './codes'
+import { CopyButton } from './CopyButton'
 import { Dialog } from './Dialog'
 import type { GameState } from './game'
 import { kindOf } from './games'
@@ -27,22 +29,19 @@ interface Props {
   /** The day that is open at first. */
   first: Day
   onPlay: (day: Day, game: GameId) => void
-  /** Copies a link to the day. Where a page may not copy, the link comes back, to be shown. */
-  onShare: (day: Day) => Promise<string | null>
   onClose: () => void
 }
 
 /** The calendar with the challenges of every day so far. */
-export function Challenges({ state, t, language, first, onPlay, onShare, onClose }: Props) {
+export function Challenges({ state, t, language, first, onPlay, onClose }: Props) {
   const texts = t.challenges
   const today = dayOf(new Date())
   const [day, setDay] = useState(isOpen(first, today) ? first : today < FIRST_DAY ? FIRST_DAY : today)
   const [month, setMonth] = useState(monthOf(day))
   const [asked, setAsked] = useState<GameId | null>(null)
-  const [shared, setShared] = useState<{ link: string | null } | null>(null)
   const { marks, begun } = state
   const isDone = (on: Day, game: GameId) => !!marks[game]?.includes(on)
-  const choose = (on: Day) => { setDay(on); setAsked(null); setShared(null) }
+  const choose = (on: Day) => { setDay(on); setAsked(null) }
   const play = (game: GameId) => {
     // Nothing is lost where no move was made, or where the goal was reached already.
     const untouched = state.challenge && !state.session.played.length
@@ -117,15 +116,11 @@ export function Challenges({ state, t, language, first, onPlay, onShare, onClose
               )
             })}
           </div>
-          <div className="mt-2 flex gap-2">
-            <button className="button flex-1 px-2!" onClick={() => void onShare(day).then((link) => setShared({ link }))}>{shared && !shared.link ? texts.copied : texts.share}</button>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <CopyButton t={t} label={texts.share} className="flex-1 px-2!" text={() => `${say(texts.shared, { day: dayText(day, language) })}
+${HOME}#${day}`} />
             <button className="button flex-1 px-2!" onClick={onClose}>{t.close}</button>
           </div>
-          {shared?.link && (
-            <label className="mt-3 block">{texts.noCopy}
-              <input readOnly className="mt-1 h-11 w-full border border-gold bg-table px-2 select-text" value={shared.link} onFocus={(e) => e.target.select()} />
-            </label>
-          )}
         </section>
       </div>
     </Dialog>

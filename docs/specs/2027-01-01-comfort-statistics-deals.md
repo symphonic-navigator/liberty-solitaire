@@ -1,6 +1,6 @@
 # Comfort, statistics and deal numbers
 
-Status: **approved by Chris on 2027-01-01.** Built after [FreeCell](2027-01-01-freecell.md) and [Spider](2027-01-01-spider.md) are merged,
+Status: **approved by Chris on 2027-01-01.** Built on top of [FreeCell](2027-01-01-freecell.md) and [Spider](2027-01-01-spider.md),
 and written for all three games.
 
 Marks: **[D]** decided by Chris, **[P]** proposed by Lyra in the notes, **[C]** Claude's call in this spec. All but [D] is open to
@@ -133,7 +133,7 @@ know the game. [C]
 
 ## How it is built
 
-- Three pull requests in this order, each playable on its own: menu and comfort with the tutorial; statistics; deal numbers and progress.
+- One pull request with one commit for each part, in this order: menu and comfort with the tutorial; statistics; deal numbers and progress.
 - `src/engine` and the solvers don't change. The shuffle must never change, because codes would mean other deals. A test holds one known
   deal for each game.
 - The saved record gets one line for each game: code, level, won or not, whether it could have been won, time, moves, date. All statistics are worked
