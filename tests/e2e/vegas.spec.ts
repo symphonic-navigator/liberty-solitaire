@@ -77,7 +77,8 @@ test('chosen in the menu, played for the next deal, cashed out and counted', asy
   await enter(page)
   await expect(balance(page)).toHaveAttribute('data-value', '-52')
 
-  await page.keyboard.press('Escape')
+  // Not with Esc: about one random deal in 80 has nothing to earn, and Esc would close the message that says so.
+  await page.getByRole('button', { name: 'Menu' }).click()
   await menu.getByRole('button', { name: 'Statistics' }).click()
   const numbers = page.getByTestId('vegas-numbers')
   await expect(numbers.getByRole('row').nth(1)).toHaveText('Played–11')

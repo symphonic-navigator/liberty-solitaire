@@ -192,6 +192,17 @@ test('the phone may be turned in the middle of a game and of a launch', async ({
 })
 
 const SIZES = [[360, 560], [390, 664], [430, 740], [640, 300], [844, 340], [930, 380]] as const
+
+test('the sign for a deal from a link is clear of the button and the lintel', async ({ page }) => {
+  await page.goto('/#K3-20417')
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    const sign = await box(page, '[data-testid=doors] > p')
+    expect(sign.y + sign.height).toBeLessThan((await box(page, '[data-testid=doors] button')).y)
+    expect(sign.y).toBeGreaterThan(height * 0.2)
+  }
+})
+
 for (const language of ['en', 'de', 'fr', 'es', 'it']) {
   test(`everything fits on every phone: ${language}`, async ({ page }) => {
     await open(page, klondike, 1, { language, counters: true, vegas: true }, { vegas: true })
