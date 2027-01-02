@@ -59,7 +59,7 @@ export interface Kind {
   steps(table: Table, move: Move, mode: number): Step[] | null
   legalMoves(table: Table, mode: number): Move[]
   isWon(table: Table): boolean
-  /** How much is done of a part of the way, which challenges ask for: a card brought home in every house, or so many towers. */
+  /** How much is done of a part of the way, which challenges ask for. What the number stands for is up to the game. */
   part(table: Table, n: number): { readonly done: number; readonly all: number }
   /** Whether a player can take these many cards from the top in the hand. Whether they may land is for the rules. */
   canTake(table: Table, pile: string, count: number): boolean
